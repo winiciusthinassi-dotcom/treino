@@ -109,7 +109,9 @@ function renderHome() {
     return `<h1>Treino</h1>
     <div class="card"><h2>Vamos começar</h2>
     <p>Conecte o app à sua planilha para importar o plano, o histórico e o peso.</p>
-    <button class="btn primary" data-act="tab" data-v="ajustes">Configurar sincronização</button></div>`;
+    <p class="muted small">Copie o link de configuração e toque abaixo.</p>
+    <div class="row gap wrap"><button class="btn primary" data-act="paste-cfg">Colar link de configuração</button>
+    <button class="btn ghost" data-act="tab" data-v="ajustes">Configurar manualmente</button></div></div>`;
   }
   const week = L.cycleWeek(S, cycle);
   const sug = L.suggestDay(S, cycle, week);
@@ -404,6 +406,7 @@ function renderSettings() {
   const keys = cycle ? [...new Set(cycle.days.flatMap(d => d.items.map(i => i.key)))] : [];
   return `<h1>Ajustes</h1>
   <div class="card"><h2>Sincronização com a planilha</h2>
+    <button class="btn primary" data-act="paste-cfg">Colar link de configuração</button>
     <label>URL do Apps Script (termina em /exec)<input id="sUrl" type="url" value="${esc(st.syncUrl)}" placeholder="https://script.google.com/macros/s/.../exec"></label>
     <label>Token<div class="row gap"><input id="sTok" value="${esc(st.token)}" placeholder="gere e cole no Apps Script"><button class="btn" data-act="gen-token">Gerar</button><button class="btn" data-act="copy-token">Copiar</button></div></label>
     <div class="row gap wrap"><button class="btn primary" data-act="save-sync">Salvar</button><button class="btn" data-act="pull">Importar planilha</button><button class="btn" data-act="push">Enviar agora</button></div>
@@ -573,6 +576,27 @@ function genToken() {
   return Array.from(a, b => b.toString(36).padStart(2, '0')).join('').slice(0, 28);
 }
 
+// Link de configuração: ...#cfg=<base64 de "url|token">. Configura a sincronização e importa a planilha.
+async function applyConfigText(text) {
+  const m = String(text || '').match(/#cfg=([A-Za-z0-9+/=_-]+)/);
+  if (!m) { toast('Não encontrei um link de configuração'); return false; }
+  let raw;
+  try { raw = atob(m[1].replace(/-/g, '+').replace(/_/g, '/')); } catch { toast('Link de configuração inválido'); return false; }
+  const [url, token] = raw.split('|');
+  if (!/^https:\/\/script\.google\.com\//.test(url) || !token) { toast('Link de configuração inválido'); return false; }
+  S.settings.syncUrl = url;
+  S.settings.token = token;
+  persist();
+  toast('Configurado. Importando a planilha…');
+  try {
+    const wb = await pull(S);
+    toast(`Pronto: ${wb.cycles.length} ciclo(s), ${wb.sessions.length} treinos, ${wb.weights.length} pesos`);
+  } catch (e) { toast('Configurado, mas a importação falhou: ' + e.message); }
+  tab = 'hoje'; view = S.active ? 'workout' : 'tabs';
+  render();
+  return true;
+}
+
 // ---------------------------------------------------------------- eventos
 document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-act]');
@@ -665,6 +689,13 @@ document.addEventListener('click', async (ev) => {
       catch (e) { toast('Erro: ' + e.message); }
       render(); break;
     case 'push': trySync(false); break;
+    case 'paste-cfg': {
+      let txt = '';
+      try { txt = await navigator.clipboard.readText(); } catch {}
+      if (!txt) txt = prompt('Cole aqui o link de configuração') || '';
+      applyConfigText(txt);
+      break;
+    }
     case 'export': {
       const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
       const a = document.createElement('a');
@@ -690,6 +721,11 @@ document.addEventListener('change', (ev) => {
 
 // ---------------------------------------------------------------- início
 render();
+if (location.hash.startsWith('#cfg=')) {
+  const h = location.hash;
+  history.replaceState(null, '', location.pathname);
+  applyConfigText(h);
+}
 if (S.active) requestWake();
 trySync();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
