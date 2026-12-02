@@ -1,0 +1,218 @@
+// Catálogo de exercícios: grupo muscular, imagens de execução (free-exercise-db, domínio público),
+// incremento de carga padrão e substitutos ordenados do mais parecido ao menos parecido.
+// kind: 'load' (carga x reps), 'bw' (peso corporal, só reps), 'time' (segundos)
+// knee: exercícios em que o app pergunta dor no joelho (regra 5 do plano)
+
+export const CATALOG = {
+  // ---------- Peito ----------
+  supino_incl_halter: { name: 'Supino Inclinado Halter (30°)', group: 'Peito superior', img: 'Incline_Dumbbell_Press', inc: 2,
+    subs: ['supino_incl_maq', 'supino_incl_smith', 'supino_reto_halter', 'supino_reto_maq'] },
+  supino_incl_maq: { name: 'Supino Inclinado Máquina', group: 'Peito superior', img: 'Leverage_Incline_Chest_Press', inc: 2.5,
+    subs: ['supino_incl_smith', 'supino_incl_halter', 'supino_reto_maq'] },
+  supino_incl_smith: { name: 'Supino Inclinado Smith', group: 'Peito superior', img: 'Smith_Machine_Incline_Bench_Press', inc: 2.5,
+    subs: ['supino_incl_maq', 'supino_incl_halter', 'supino_reto_maq'] },
+  supino_reto_maq: { name: 'Supino Reto Máquina Articulada', group: 'Peito', img: 'Leverage_Chest_Press', inc: 2.5,
+    subs: ['supino_reto_halter', 'supino_incl_maq', 'crucifixo_maq'] },
+  supino_reto_halter: { name: 'Supino Reto Halter', group: 'Peito', img: 'Dumbbell_Bench_Press', inc: 2,
+    subs: ['supino_reto_maq', 'supino_incl_halter'] },
+  crucifixo_maq: { name: 'Crucifixo Máquina (Peck Deck)', group: 'Peito', img: 'Butterfly', inc: 2.5,
+    subs: ['crossover', 'crucifixo_halter'] },
+  crossover: { name: 'Crossover (Cabo)', group: 'Peito', img: 'Cable_Crossover', inc: 1.25,
+    subs: ['crucifixo_maq', 'crucifixo_halter'] },
+  crucifixo_halter: { name: 'Crucifixo Halter', group: 'Peito', img: 'Dumbbell_Flyes', inc: 2,
+    subs: ['crucifixo_maq', 'crossover'] },
+
+  // ---------- Costas: puxadas ----------
+  puxada_neutra: { name: 'Puxada Alta Neutra', group: 'Costas', img: 'V-Bar_Pulldown', inc: 2.5,
+    subs: ['puxada_aberta', 'puxada_unilateral', 'remada_alta_maq'] },
+  puxada_aberta: { name: 'Puxada Aberta (Frente)', group: 'Costas', img: 'Wide-Grip_Lat_Pulldown', inc: 2.5,
+    subs: ['puxada_neutra', 'puxada_unilateral', 'remada_alta_maq'] },
+  puxada_unilateral: { name: 'Puxada Unilateral (Polia)', group: 'Costas', img: 'One_Arm_Lat_Pulldown', inc: 1.25,
+    subs: ['puxada_neutra', 'puxada_aberta'] },
+  remada_alta_maq: { name: 'Puxada/Remada Alta Máquina', group: 'Costas', img: 'Leverage_High_Row', inc: 2.5,
+    subs: ['puxada_neutra', 'puxada_aberta'] },
+
+  // ---------- Costas: remadas ----------
+  remada_unilateral: { name: 'Remada Unilateral (Máquina/Halter)', group: 'Costas', img: 'One-Arm_Dumbbell_Row', inc: 2.5,
+    subs: ['remada_maquina', 'remada_baixa', 'remada_curvada_halter'] },
+  remada_baixa: { name: 'Remada Baixa Triângulo', group: 'Costas', img: 'Seated_Cable_Rows', inc: 2.5,
+    subs: ['remada_maquina', 'remada_unilateral', 'remada_curvada_halter'] },
+  remada_maquina: { name: 'Remada Máquina Articulada', group: 'Costas', img: 'Leverage_Iso_Row', inc: 2.5,
+    subs: ['remada_baixa', 'remada_unilateral'] },
+  remada_curvada_halter: { name: 'Remada Curvada Halter', group: 'Costas', img: 'Bent_Over_Two-Dumbbell_Row', inc: 2,
+    subs: ['remada_unilateral', 'remada_baixa'] },
+
+  // ---------- Ombros ----------
+  desenv_maquina: { name: 'Desenvolvimento Máquina', group: 'Ombros', img: 'Machine_Shoulder_Military_Press', inc: 2.5,
+    subs: ['desenv_halter', 'desenv_smith'] },
+  desenv_halter: { name: 'Desenvolvimento Halter', group: 'Ombros', img: 'Dumbbell_Shoulder_Press', inc: 2,
+    subs: ['desenv_maquina', 'desenv_smith'] },
+  desenv_smith: { name: 'Desenvolvimento Smith', group: 'Ombros', img: 'Smith_Machine_Overhead_Shoulder_Press', inc: 2.5,
+    subs: ['desenv_maquina', 'desenv_halter'] },
+  elev_lat_cabo: { name: 'Elevação Lateral (Cabo)', group: 'Ombro lateral', img: 'Cable_Seated_Lateral_Raise', inc: 1.25,
+    subs: ['elev_lat_halter'] },
+  elev_lat_halter: { name: 'Elevação Lateral (Halter)', group: 'Ombro lateral', img: 'Side_Lateral_Raise', inc: 1,
+    subs: ['elev_lat_cabo'] },
+  crucifixo_inv: { name: 'Crucifixo Invertido (Máquina)', group: 'Ombro posterior', img: 'Reverse_Machine_Flyes', inc: 2.5,
+    subs: ['face_pull', 'crucifixo_inv_cabo', 'crucifixo_inv_halter'] },
+  crucifixo_inv_cabo: { name: 'Crucifixo Invertido (Cabo)', group: 'Ombro posterior', img: 'Cable_Rear_Delt_Fly', inc: 1.25,
+    subs: ['crucifixo_inv', 'face_pull', 'crucifixo_inv_halter'] },
+  crucifixo_inv_halter: { name: 'Crucifixo Invertido (Halter)', group: 'Ombro posterior', img: 'Reverse_Flyes', inc: 1,
+    subs: ['crucifixo_inv', 'face_pull'] },
+  face_pull: { name: 'Face Pull', group: 'Ombro posterior', img: 'Face_Pull', inc: 1.25,
+    subs: ['crucifixo_inv_cabo', 'crucifixo_inv'] },
+
+  // ---------- Tríceps ----------
+  triceps_testa: { name: 'Tríceps Testa (Polia/Halter)', group: 'Tríceps', img: 'Cable_Lying_Triceps_Extension', inc: 1.25,
+    subs: ['triceps_frances', 'triceps_corda', 'triceps_barra'] },
+  triceps_corda: { name: 'Tríceps Corda', group: 'Tríceps', img: 'Triceps_Pushdown_-_Rope_Attachment', inc: 1.25,
+    subs: ['triceps_barra', 'triceps_testa', 'triceps_frances'] },
+  triceps_barra: { name: 'Tríceps Barra (Polia)', group: 'Tríceps', img: 'Triceps_Pushdown', inc: 1.25,
+    subs: ['triceps_corda', 'triceps_testa'] },
+  triceps_frances: { name: 'Tríceps Francês (Corda)', group: 'Tríceps', img: 'Cable_Rope_Overhead_Triceps_Extension', inc: 1.25,
+    subs: ['triceps_testa', 'triceps_corda'] },
+
+  // ---------- Bíceps ----------
+  biceps_corda: { name: 'Bíceps Corda (Polia)', group: 'Bíceps', img: 'Cable_Hammer_Curls_-_Rope_Attachment', inc: 1.25,
+    subs: ['rosca_martelo', 'rosca_cabo', 'rosca_halter'] },
+  rosca_scott: { name: 'Rosca Scott Máquina', group: 'Bíceps', img: 'Machine_Preacher_Curls', inc: 2.5,
+    subs: ['rosca_cabo', 'rosca_halter', 'rosca_direta'] },
+  rosca_direta: { name: 'Rosca Direta (Barra)', group: 'Bíceps', img: 'Barbell_Curl', inc: 2,
+    subs: ['rosca_halter', 'rosca_cabo', 'rosca_scott'] },
+  rosca_halter: { name: 'Rosca Alternada Halter', group: 'Bíceps', img: 'Dumbbell_Bicep_Curl', inc: 2,
+    subs: ['rosca_direta', 'rosca_cabo'] },
+  rosca_cabo: { name: 'Rosca no Cabo', group: 'Bíceps', img: 'Standing_Biceps_Cable_Curl', inc: 1.25,
+    subs: ['rosca_direta', 'rosca_halter', 'biceps_corda'] },
+  rosca_martelo: { name: 'Rosca Martelo Halter', group: 'Bíceps', img: 'Hammer_Curls', inc: 2,
+    subs: ['biceps_corda', 'rosca_halter'] },
+  biset_rosca_triceps: { name: 'Rosca Direta + Tríceps Corda (bi-set)', group: 'Braços', img: 'Barbell_Curl', inc: 1.25,
+    subs: ['rosca_cabo', 'triceps_corda'] },
+
+  // ---------- Quadríceps ----------
+  hack: { name: 'Hack Squat Angular', group: 'Quadríceps', img: 'Hack_Squat', inc: 2.5, knee: true,
+    subs: ['leg_press', 'leg_press_smith', 'bulgaro'] },
+  leg_press: { name: 'Leg Press 45°', group: 'Quadríceps', img: 'Leg_Press', inc: 5, knee: true,
+    subs: ['hack', 'leg_press_smith'] },
+  leg_press_smith: { name: 'Leg Press no Smith/Horizontal', group: 'Quadríceps', img: 'Smith_Machine_Leg_Press', inc: 5, knee: true,
+    subs: ['leg_press', 'hack'] },
+  extensora: { name: 'Cadeira Extensora', group: 'Quadríceps', img: 'Leg_Extensions', inc: 2.5, knee: true,
+    subs: ['leg_press'] },
+  bulgaro: { name: 'Búlgaro / Afundo (Halter)', group: 'Quadríceps e glúteo', img: 'Split_Squat_with_Dumbbells', inc: 2, knee: true,
+    subs: ['leg_press', 'hack'] },
+
+  // ---------- Posterior e glúteo ----------
+  flexora_cadeira: { name: 'Cadeira Flexora', group: 'Posterior de coxa', img: 'Seated_Leg_Curl', inc: 2.5,
+    subs: ['mesa_flexora', 'stiff'] },
+  mesa_flexora: { name: 'Mesa Flexora', group: 'Posterior de coxa', img: 'Lying_Leg_Curls', inc: 2.5,
+    subs: ['flexora_cadeira', 'stiff'] },
+  stiff: { name: 'Stiff (Halter)', group: 'Posterior e glúteo', img: 'Stiff-Legged_Dumbbell_Deadlift', inc: 2,
+    subs: ['rdl_barra', 'mesa_flexora', 'flexora_cadeira'] },
+  rdl_barra: { name: 'Levantamento Romeno (Barra)', group: 'Posterior e glúteo', img: 'Romanian_Deadlift', inc: 2.5,
+    subs: ['stiff', 'mesa_flexora'] },
+  hip_thrust: { name: 'Hip Thrust (Elevação Pélvica)', group: 'Glúteo', img: 'Barbell_Hip_Thrust', inc: 2.5,
+    subs: ['ponte_gluteo', 'gluteo_cabo'] },
+  ponte_gluteo: { name: 'Ponte de Glúteo (Barra)', group: 'Glúteo', img: 'Barbell_Glute_Bridge', inc: 2.5,
+    subs: ['hip_thrust', 'gluteo_cabo'] },
+  gluteo_cabo: { name: 'Glúteo no Cabo/Máquina (Coice)', group: 'Glúteo', img: 'Glute_Kickback', inc: 1.25,
+    subs: ['hip_thrust', 'abdutora'] },
+  abdutora: { name: 'Cadeira Abdutora', group: 'Glúteo médio', img: 'Thigh_Abductor', inc: 2.5,
+    subs: ['gluteo_cabo'] },
+
+  // ---------- Panturrilha ----------
+  pant_pe: { name: 'Panturrilha em Pé', group: 'Panturrilha', img: 'Standing_Calf_Raises', inc: 2.5,
+    subs: ['pant_leg_press', 'pant_sent'] },
+  pant_sent: { name: 'Panturrilha Sentado', group: 'Panturrilha', img: 'Seated_Calf_Raise', inc: 2.5,
+    subs: ['pant_pe', 'pant_leg_press'] },
+  pant_leg_press: { name: 'Panturrilha no Leg Press', group: 'Panturrilha', img: 'Calf_Press_On_The_Leg_Press_Machine', inc: 5,
+    subs: ['pant_pe', 'pant_sent'] },
+
+  // ---------- Core ----------
+  prancha: { name: 'Prancha', group: 'Core', img: 'Plank', inc: 5, kind: 'time',
+    subs: ['abd_infra', 'abd_reverso'] },
+  abd_infra: { name: 'Abdominal Infra', group: 'Core', img: 'Flat_Bench_Lying_Leg_Raise', inc: 1, kind: 'bw',
+    subs: ['abd_reverso', 'elev_pernas', 'abd_maquina'] },
+  abd_reverso: { name: 'Abdominal Reverso', group: 'Core', img: 'Reverse_Crunch', inc: 1, kind: 'bw',
+    subs: ['abd_infra', 'elev_pernas'] },
+  elev_pernas: { name: 'Elevação de Pernas Suspenso', group: 'Core', img: 'Hanging_Leg_Raise', inc: 1, kind: 'bw',
+    subs: ['abd_infra', 'abd_reverso'] },
+  abd_maquina: { name: 'Abdominal Máquina', group: 'Core', img: 'Ab_Crunch_Machine', inc: 2.5,
+    subs: ['abd_infra', 'abd_reverso'] },
+};
+
+// Nomes como aparecem na planilha (normalizados) -> chave do catálogo
+const ALIASES = {
+  'supino inclinado halter (30 graus)': 'supino_incl_halter',
+  'supino inclinado halter': 'supino_incl_halter',
+  'supino inclinado maquina ou smith': 'supino_incl_maq',
+  'supino inclinado maquina': 'supino_incl_maq',
+  'supino reto maquina articulada': 'supino_reto_maq',
+  'crucifixo maquina ou crossover': 'crucifixo_maq',
+  'puxada alta neutra': 'puxada_neutra',
+  'puxada aberta (frente)': 'puxada_aberta',
+  'remada unilateral (maquina/halter)': 'remada_unilateral',
+  'remada baixa triangulo': 'remada_baixa',
+  'desenvolvimento maquina': 'desenv_maquina',
+  'desenvolvimento halter': 'desenv_halter',
+  'elevacao lateral (cabo/halter)': 'elev_lat_cabo',
+  'elevacao lateral (cabo)': 'elev_lat_cabo',
+  'elevacao lateral (halter)': 'elev_lat_halter',
+  'crucifixo invertido (maquina)': 'crucifixo_inv',
+  'face pull': 'face_pull',
+  'triceps testa (polia/halter)': 'triceps_testa',
+  'triceps testa (polia)': 'triceps_testa',
+  'triceps corda': 'triceps_corda',
+  'biceps corda (polia)': 'biceps_corda',
+  'rosca scott maquina': 'rosca_scott',
+  'rosca direta + triceps corda (em sequencia)': 'biset_rosca_triceps',
+  'hack squat angular': 'hack',
+  'leg press 45 graus': 'leg_press',
+  'cadeira extensora': 'extensora',
+  'cadeira flexora': 'flexora_cadeira',
+  'mesa flexora': 'mesa_flexora',
+  'stiff (barra ou halter)': 'stiff',
+  'stiff (halter)': 'stiff',
+  'hip thrust (elevacao pelvica)': 'hip_thrust',
+  'afundo ou bulgaro': 'bulgaro',
+  'cadeira abdutora': 'abdutora',
+  'panturrilha em pe': 'pant_pe',
+  'panturrilha sentado': 'pant_sent',
+  'abdominal infra ou prancha': 'abd_infra',
+  'abdominal infra': 'abd_infra',
+  'prancha': 'prancha',
+};
+
+export function norm(s) {
+  return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+export function slug(s) {
+  return norm(s).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+}
+
+// Encontra a chave do catálogo para um nome da planilha. Se não achar, usa similaridade de palavras;
+// se ainda assim não achar, devolve uma chave própria ("x_nome") sem imagem.
+export function keyForName(name) {
+  const n = norm(name);
+  if (ALIASES[n]) return ALIASES[n];
+  for (const [k, v] of Object.entries(CATALOG)) if (norm(v.name) === n) return k;
+  const words = new Set(n.replace(/[()/+]/g, ' ').split(' ').filter(w => w.length > 2));
+  let best = null, bestScore = 0;
+  for (const [k, v] of Object.entries(CATALOG)) {
+    const cw = norm(v.name).replace(/[()/+°]/g, ' ').split(' ').filter(w => w.length > 2);
+    const hit = cw.filter(w => words.has(w)).length;
+    const score = hit / Math.max(cw.length, words.size);
+    if (score > bestScore) { bestScore = score; best = k; }
+  }
+  if (bestScore >= 0.6) return best;
+  return 'x_' + slug(name);
+}
+
+export function exInfo(key, fallbackName) {
+  return CATALOG[key] || { name: fallbackName || key.replace(/^x_/, '').replace(/_/g, ' '), group: '', img: null, inc: 2.5, subs: [] };
+}
+
+export function imgUrls(key) {
+  const c = CATALOG[key];
+  if (!c || !c.img) return [];
+  return [`img/ex/${c.img}/0.jpg`, `img/ex/${c.img}/1.jpg`];
+}
