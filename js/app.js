@@ -146,6 +146,7 @@ function renderHome() {
       html += `<div class="card hero">
         <div class="muted small">${esc(sug.reason)}</div>
         <h2>${esc(sug.day.label)}</h2>
+        ${sug.note ? `<div class="small warnc">${esc(sug.note)}</div>` : ''}
         <ul class="preview">${sug.day.items.map(it => {
           const s = L.suggest(S, it, it.key, cycle, week);
           const val = s.kind === 'time' ? `${s.secs}s` : s.kind === 'bw' ? `${it.repText}` : (s.load != null ? `${L.fmtKg(s.load)} kg` : '—');
@@ -154,7 +155,8 @@ function renderHome() {
         <button class="btn primary big" data-act="start" data-v="${esc(sug.day.id)}">Iniciar treino</button>
       </div>`;
     } else {
-      html += `<div class="card"><h2>${esc(sug.reason)}</h2></div>`;
+      html += `<div class="card"><h2>${esc(sug.reason)}</h2>${sug.note ? `<div class="muted small">${esc(sug.note)}</div>` : ''}
+        ${sug.later ? `<button class="btn ghost" data-act="start" data-v="${esc(sug.later.id)}">Adiantar ${esc(sug.later.label)}</button>` : ''}</div>`;
     }
   }
 
@@ -204,8 +206,14 @@ function renderWorkout() {
       <button data-act="step" data-f="${field}" data-v="${-step}">−</button>
       <input class="num" data-f="${field}" type="number" inputmode="decimal" step="${step}" value="${val ?? ''}" placeholder="kg">
       <button data-act="step" data-f="${field}" data-v="${step}">+</button><small>${unit}</small></div>`;
+    const running = A.watch && A.watch.idx === idx;
+    const watch = kind !== 'time' ? '' : running
+      ? `<div class="watch on" id="watchBox"><div class="watch-time" id="watchTime">0:00</div><div class="muted small" id="watchLbl">alvo ${esc(item.repText)}</div>
+         <button class="btn big danger" data-act="watch-stop">■ Parar</button></div>`
+      : `<button class="btn big primary" data-act="watch-start">▶ Iniciar cronômetro</button>`;
     entry = `<div class="entry">
       <div class="muted small">Série ${n}${n > item.sets ? ' (extra)' : ` de ${item.sets}`} · alvo ${esc(item.repText)}${kind === 'time' ? '' : ' reps'}</div>
+      ${watch}
       <div class="steppers">
         ${kind === 'load' ? stepper('load', inp.load, inc, 'kg') : ''}
         ${kind === 'time' ? stepper('secs', inp.secs, 5, 'seg') : stepper('reps', inp.reps, 1, 'reps')}
@@ -289,6 +297,20 @@ function tick() {
   });
   const eta = document.getElementById('eta');
   if (eta) eta.textContent = rem ? L.fmtClock(now + rem * 1000) : 'agora';
+  if (A.watch) {
+    const e = (now - A.watch.start) / 1000;
+    const wt = document.getElementById('watchTime'), wl = document.getElementById('watchLbl'), wb = document.getElementById('watchBox');
+    const it = day.items[A.watch.idx];
+    const tmin = it.repMin || 0, tmax = it.repMax || tmin;
+    if (wt) {
+      wt.textContent = L.fmtDur(e);
+      if (e < tmin) wl.textContent = `faltam ${L.fmtDur(tmin - e)} para o mínimo (${tmin}s)`;
+      else if (e < tmax) { wl.textContent = `mínimo atingido ✓ · máximo ${tmax}s`; wb.className = 'watch on r1'; }
+      else { wl.textContent = `alvo máximo atingido (${tmax}s) — pode parar`; wb.className = 'watch on r2'; }
+    }
+    if (tmin && e >= tmin && !A.watch.b1) { A.watch.b1 = true; beep(1); persist(); }
+    if (tmax > tmin && e >= tmax && !A.watch.b2) { A.watch.b2 = true; beep(2); persist(); }
+  }
   if (A.rest) {
     const e = (now - A.rest.start) / 1000;
     const t = document.getElementById('restTime'), lbl = document.getElementById('restLbl'), bar = document.getElementById('restBar'), box = document.getElementById('rest');
@@ -623,7 +645,16 @@ document.addEventListener('click', async (ev) => {
       if (el) el.value = inp[f];
       break;
     }
-    case 'log': logSet(Number(v)); break;
+    case 'log': if (c.A.watch) { toast('Pare o cronômetro antes'); break; } logSet(Number(v)); break;
+    case 'watch-start': unlockAudio(); c.A.rest = null; c.A.watch = { idx: c.A.cur, start: Date.now() }; persist(); render(); break;
+    case 'watch-stop': {
+      const secs = Math.round((Date.now() - c.A.watch.start) / 1000);
+      const inp = c.A.inputs[c.A.watch.idx];
+      if (inp) inp.secs = secs;
+      c.A.watch = null; persist(); render();
+      toast(`${secs}s registrados: confira e toque em como foi`);
+      break;
+    }
     case 'undo': {
       if (!confirm(`Apagar a série ${v}?`)) break;
       const idx = c.A.cur;

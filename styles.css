@@ -217,3 +217,10 @@ i.lg.l1 { background: var(--accent); } i.lg.l2 { background: var(--blue); } i.lg
 
 .toast { position: fixed; left: 50%; bottom: calc(var(--sab) + 90px); transform: translate(-50%, 20px); background: #2b2f37; color: var(--text); padding: 10px 16px; border-radius: 99px; font-size: 14px; opacity: 0; pointer-events: none; transition: .25s; z-index: 30; max-width: 90vw; text-align: center; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* cronômetro de exercícios por tempo */
+.watch { border-radius: 14px; padding: 12px; margin: 8px 0; background: #2b2410; border: 1px solid #5a4a12; text-align: center; }
+.watch.r1 { background: #12301f; border-color: #1f6b41; }
+.watch.r2 { background: #16304a; border-color: #2a5f8a; }
+.watch-time { font-size: 56px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.entry > .btn.big { margin: 8px 0 4px; }
