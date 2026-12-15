@@ -8,6 +8,7 @@ export function defaultState() {
     sessions: [],
     weights: [],
     exSettings: {},
+    fixedSwaps: {}, // { [cicloId]: { [chavePlanejada]: chaveSubstituta } }
     settings: { syncUrl: '', token: '', weekOffset: 0, cycleId: null, lastSync: null, lastPull: null },
     dirty: { sessions: [], weights: [] },
     active: null,

@@ -250,6 +250,27 @@ export function lastPain(state, key) {
   return h ? (h.session.pain?.[key] ?? null) : null;
 }
 
+// Trocas repetidas de um exercício do plano: nas 2 últimas vezes seguidas, ou em 3 das 5 últimas.
+// Olha as sessões passadas em que o exercício planejado apareceu (pela chave planejada).
+// current: chave usada hoje (conta como a vez mais recente), se houver.
+export function swapPattern(state, plannedKey, excludeId, current) {
+  const hist = state.sessions
+    .filter(s => s.id !== excludeId && (s.end || s.imported))
+    .map(s => ({ s, sets: s.sets.filter(x => (x.plannedKey || x.key) === plannedKey) }))
+    .filter(h => h.sets.length)
+    .sort((a, b) => (b.s.date + (b.s.start || 0)).localeCompare(a.s.date + (a.s.start || 0)))
+    .slice(0, 5);
+  const subs = hist.map(h => (h.sets.find(x => x.key !== plannedKey) || {}).key || null);
+  if (current !== undefined) { subs.unshift(current === plannedKey ? null : current); subs.length = Math.min(subs.length, 5); }
+  const swapped = subs.filter(Boolean);
+  const streak = subs[0] && subs[1] ? 2 : 0;
+  if (!streak && swapped.length < 3) return null;
+  const count = new Map();
+  for (const k of swapped) count.set(k, (count.get(k) || 0) + 1);
+  const sub = [...count.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  return { sub, times: swapped.length, of: subs.length, streak: !!streak };
+}
+
 export function sessionsInWeek(state, cycle, week) {
   return state.sessions.filter(s => s.cycleId === cycle.id && s.week === week);
 }

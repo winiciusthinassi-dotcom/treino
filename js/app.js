@@ -89,15 +89,16 @@ function ctx() {
 const itemKey = (A, day, idx) => A.swaps[idx] || day.items[idx].key;
 const setsFor = (session, idx) => session.sets.filter(s => s.itemIdx === idx);
 const kindFor = (item, key) => (key === item.key ? item.kind : (CATALOG[key]?.kind || 'load'));
+const fixedFor = (cycleId) => ((S.fixedSwaps || (S.fixedSwaps = {}))[cycleId] || (S.fixedSwaps[cycleId] = {}));
 
 // ---------------------------------------------------------------- RENDER
 function render() {
   if (view === 'workout' && S.active) { renderWorkout(); return; }
   view = 'tabs';
-  const body = { hoje: renderHome, historico: renderHistory, peso: renderWeight, ajustes: renderSettings }[tab]();
+  const body = { hoje: renderHome, plano: renderPlan, historico: renderHistory, peso: renderWeight, ajustes: renderSettings }[tab]();
   app.innerHTML = `<main class="page">${body}</main>
   <nav class="tabbar">
-    ${[['hoje', '🏠', 'Hoje'], ['historico', '📈', 'Histórico'], ['peso', '⚖️', 'Peso'], ['ajustes', '⚙️', 'Ajustes']]
+    ${[['hoje', '🏠', 'Hoje'], ['plano', '📋', 'Plano'], ['historico', '📈', 'Histórico'], ['peso', '⚖️', 'Peso'], ['ajustes', '⚙️', 'Ajustes']]
       .map(([k, i, t]) => `<button class="${tab === k ? 'on' : ''}" data-act="tab" data-v="${k}"><span>${i}</span>${t}</button>`).join('')}
   </nav>`;
 }
@@ -172,7 +173,8 @@ function renderHome() {
 
   if (!S.active) {
     html += `<div class="card"><h2>Outro treino</h2><div class="grid2">${cycle.days.map(d =>
-      `<button class="btn ${sug.done.has(d.id) ? 'ghost' : ''}" data-act="start" data-v="${esc(d.id)}">${esc(d.label)}${sug.done.has(d.id) ? ' ✓' : ''}</button>`).join('')}</div></div>`;
+      `<button class="btn ${sug.done.has(d.id) ? 'ghost' : ''}" data-act="start" data-v="${esc(d.id)}">${esc(d.label)}${sug.done.has(d.id) ? ' ✓' : ''}</button>`).join('')}</div>
+      <button class="btn ghost wide" data-act="manual">✎ Lançar treino que não registrei</button></div>`;
   }
   if (cycle.rules?.length) {
     html += `<details class="card"><summary><h2>Regras do ${esc(cycle.name)}</h2></summary><ol class="rules">${cycle.rules.map(r => `<li>${esc(r.replace(/^\d+\.\s*/, ''))}</li>`).join('')}</ol></details>`;
@@ -199,6 +201,19 @@ function renderWorkout() {
   const setup = S.exSettings[key]?.setup;
   const pain = L.lastPain(S, key);
   const swappedName = key !== item.key ? exInfo(item.key, item.name).name : null;
+  const isFixed = key !== item.key && fixedFor(cycle.id)[item.key] === key;
+  // trocas repetidas: sugere ajustar o plano
+  let swapHint = '';
+  if (!finished && !done.length && !isFixed) {
+    const origName = exInfo(item.key, item.name).name;
+    if (key !== item.key) {
+      const p = L.swapPattern(S, item.key, session.id, key);
+      if (p && p.sub === key) swapHint = `<div class="alert soft">${p.streak ? '2ª vez seguida' : `${p.times}ª vez nas últimas ${p.of}`} trocando ${esc(origName)}. Vale ajustar o plano e usar ${esc(info.name)} sempre? <button class="btn small" data-act="fix-swap" data-v="${esc(key)}">Fixar troca</button></div>`;
+    } else {
+      const p = L.swapPattern(S, item.key, session.id);
+      if (p) swapHint = `<div class="alert soft">Você trocou ${esc(origName)} por ${esc(exInfo(p.sub).name)} ${p.streak ? 'nas 2 últimas vezes' : `em ${p.times} das últimas ${p.of}`}. <div class="row gap wrap"><button class="btn small" data-act="swap-to" data-v="${esc(p.sub)}">Usar hoje</button><button class="btn small" data-act="fix-swap" data-v="${esc(p.sub)}">Fixar no plano</button></div></div>`;
+    }
+  }
 
   let entry = '';
   if (showEntry) {
@@ -258,13 +273,14 @@ function renderWorkout() {
     ${restHtml}
     <section class="excard">
       <div class="exhead" data-act="ex-info" data-v="${esc(key)}">${exImg(key)}<div><h2>${esc(info.name)}</h2>
-        ${swappedName ? `<div class="small warnc">no lugar de ${esc(swappedName)}</div>` : ''}
+        ${swappedName ? `<div class="small warnc">no lugar de ${esc(swappedName)}${isFixed ? ' (troca fixa)' : ''}</div>` : ''}
         <div class="muted small">${item.sets} × ${esc(item.repText)} · descanso ${esc(item.restText)}${info.group ? ' · ' + esc(info.group) : ''}</div>
         ${item.note && !swappedName ? `<div class="small note">📝 ${esc(item.note)}</div>` : ''}
         ${setup ? `<div class="small note">🔧 ${esc(setup)}</div>` : ''}
       </div></div>
       <div class="sug"><div><small>Sugerido</small><b>${kind === 'time' ? `${sug.secs}s` : kind === 'bw' ? `${esc(item.repText)} reps` : sug.load != null ? `${L.fmtKg(sug.load)} kg` : '—'}</b></div><p>${esc(sug.reason)}</p></div>
       ${sug.warn ? `<div class="alert soft">${esc(sug.warn)}</div>` : ''}
+      ${swapHint}
       ${info.knee && pain != null && pain > 3 ? `<div class="alert">Na última vez a dor no joelho foi ${pain}/10. ${key === 'hack' ? 'Regra do plano: troque por Leg Press.' : 'Use só a amplitude sem dor.'} ${key === 'hack' ? '<button class="btn small" data-act="swap-to" data-v="leg_press">Trocar</button>' : ''}</div>` : ''}
       ${alert}
       ${done.length ? `<ol class="setlist">${done.map(s => `<li><span>${s.i}</span><b>${kind === 'time' ? `${s.secs}s` : `${s.load != null ? L.fmtKg(s.load) + ' kg × ' : ''}${s.reps}`}</b><em class="e${s.effort}">${s.effort != null ? L.EFFORTS[s.effort].label : ''}</em><button data-act="undo" data-v="${s.i}" aria-label="Apagar série">✕</button></li>`).join('')}</ol>` : ''}
@@ -492,6 +508,104 @@ function sessionModal(id) {
     ${!s.imported ? `<button class="btn danger" data-act="del-session" data-v="${esc(s.id)}">Apagar este treino</button>` : ''}`);
 }
 
+// ---------- PLANO (treinos do ciclo atual)
+function renderPlan() {
+  const cycle = L.currentCycle(S);
+  if (!cycle) return `<h1>Plano</h1><div class="card"><p>Conecte a planilha em Ajustes para ver o plano.</p></div>`;
+  const week = L.cycleWeek(S, cycle);
+  const fx = fixedFor(cycle.id);
+  const done = new Set(L.sessionsInWeek(S, cycle, week).filter(s => s.end || s.imported).map(s => s.dayId));
+  const end = cycle.start ? L.fmtDateBR(new Date(new Date(cycle.start + 'T12:00:00').getTime() + (cycle.weeks * 7 - 1) * 86400000).toISOString().slice(0, 10)) : '';
+  let html = `<h1>Plano</h1>
+  <div class="card"><div class="row between"><h2>${esc(cycle.name)}</h2><span class="tag">Sem ${week}/${cycle.weeks}</span></div>
+    <div class="muted small">${cycle.start ? `${L.fmtDateBR(cycle.start)} a ${end} · ` : ''}${cycle.days.length} treinos por semana${L.isLightWeek(cycle, week) ? ` · semana leve (${Math.round(L.weekPct(cycle, week) * 100)}%)` : ''}</div></div>`;
+  for (const d of cycle.days) {
+    html += `<details class="card plan-day"${done.has(d.id) ? '' : ' open'}><summary><div class="row between"><h2>${esc(d.label)}${done.has(d.id) ? ' <span class="ok small">✓ feito</span>' : ''}</h2><span class="muted small">${d.weekday != null ? L.WD_SHORT[d.weekday] : ''}</span></div></summary>
+      <ul class="plan-list">${d.items.map(it => {
+        const k = fx[it.key] || it.key;
+        const s = L.suggest(S, it, k, cycle, week);
+        const kind = kindFor(it, k);
+        const val = kind === 'time' ? `${s.secs}s` : kind === 'bw' ? 'peso corporal' : (s.load != null ? `${L.fmtKg(s.load)} kg` : '—');
+        return `<li>${exImg(k, 'thumb')}<div class="pl-main" data-act="ex-info" data-v="${esc(k)}"><b>${esc(exInfo(k, it.name).name)}</b>
+          <small>${it.sets} × ${esc(it.repText)}${kind === 'time' ? '' : ' reps'} · descanso ${esc(it.restText)}</small>
+          ${fx[it.key] ? `<small class="warnc">troca fixa no lugar de ${esc(exInfo(it.key, it.name).name)}</small>` : ''}
+          ${it.note ? `<small class="muted">📝 ${esc(it.note)}</small>` : ''}</div>
+          <div class="pl-side"><b>${esc(val)}</b>${fx[it.key] ? `<button class="link small" data-act="unfix-swap" data-v="${esc(it.key)}">desfazer</button>` : ''}</div></li>`;
+      }).join('')}</ul>
+      ${S.active ? '' : `<div class="row gap"><button class="btn" data-act="start" data-v="${esc(d.id)}">Iniciar</button><button class="btn ghost" data-act="manual" data-v="${esc(d.id)}">Lançar feito</button></div>`}
+    </details>`;
+  }
+  return html + `<p class="muted small center">Carga ao lado = sugestão para a semana ${week}. Para mudar o plano, edite a aba ${esc(cycle.name)} na planilha e importe em Ajustes.</p>`;
+}
+
+// ---------- lançar um treino feito sem o app (o app não abriu, esqueceu de registrar...)
+// Cada exercício: carga, séries e reps. Aceita valores diferentes por série separados por / (ex.: reps 12/10/9).
+function manualModal(dayId, date) {
+  const cycle = L.currentCycle(S);
+  if (!cycle) return;
+  const yest = L.todayISO(new Date(Date.now() - 86400000));
+  date = date || yest;
+  const week = L.cycleWeek(S, cycle, date);
+  const day = cycle.days.find(d => d.id === dayId) || L.suggestDay(S, cycle, week, date)?.day || cycle.days[0];
+  const fx = fixedFor(cycle.id);
+  const rows = day.items.map((it, i) => {
+    const k = fx[it.key] || it.key;
+    const kind = kindFor(it, k);
+    const s = L.suggest(S, it, k, cycle, week);
+    return `<li class="man-row" data-i="${i}" data-k="${esc(k)}" data-kind="${kind}"><div class="man-name"><b>${i + 1}. ${esc(exInfo(k, it.name).name)}</b><small>${it.sets} × ${esc(it.repText)}</small></div>
+      <div class="man-in">
+        ${kind === 'load' ? `<label>kg<input data-m="load" inputmode="decimal" placeholder="${s.load != null ? L.fmtKg(s.load) : ''}"></label>` : ''}
+        <label>séries<input data-m="sets" type="number" inputmode="numeric" value="${it.sets}"></label>
+        <label>${kind === 'time' ? 'seg' : 'reps'}<input data-m="reps" inputmode="decimal" placeholder="${kind === 'time' ? s.secs : (it.repMax || '')}"></label>
+      </div></li>`;
+  }).join('');
+  openModal(`<h2>Lançar treino</h2>
+    <p class="muted small">Para o treino que você fez sem registrar. Deixe em branco o que não fez. Valores diferentes por série: use / (ex.: reps 12/10/9).</p>
+    <div class="row gap wrap man-head">
+      <label>Data<input id="mDate" type="date" value="${date}" max="${L.todayISO()}"></label>
+      <label>Treino<select id="mDay">${cycle.days.map(d => `<option value="${esc(d.id)}" ${d.id === day.id ? 'selected' : ''}>${esc(d.label)}</option>`).join('')}</select></label>
+      <label>Início<input id="mStart" type="time" value=""></label>
+      <label>Fim<input id="mEnd" type="time" value=""></label>
+    </div>
+    <div class="muted small">Semana ${week} do ${esc(cycle.name)}${L.isLightWeek(cycle, week) ? ' (leve)' : ''}</div>
+    <ul class="man-list">${rows}</ul>
+    <button class="btn primary big" data-act="manual-save" data-v="${esc(day.id)}">Salvar treino</button>`);
+}
+
+function saveManual(dayId) {
+  const cycle = L.currentCycle(S);
+  const day = cycle.days.find(d => d.id === dayId);
+  const date = document.getElementById('mDate').value;
+  if (!date || date > L.todayISO()) { toast('Data inválida'); return; }
+  const list = (v) => String(v || '').split(/[\/;]/).map(x => parseFloat(x.trim().replace(',', '.'))).filter(x => !isNaN(x));
+  const at = (hm) => (hm ? new Date(`${date}T${hm}:00`).getTime() : null);
+  const sets = [];
+  document.querySelectorAll('.man-row').forEach(row => {
+    const i = Number(row.dataset.i), k = row.dataset.k, kind = row.dataset.kind, it = day.items[i];
+    const get = (m) => row.querySelector(`[data-m="${m}"]`)?.value;
+    const loads = list(get('load')), reps = list(get('reps'));
+    let n = parseInt(get('sets'), 10) || 0;
+    if (!reps.length || !n || (kind === 'load' && !loads.length)) return; // não feito
+    n = Math.max(n, reps.length, loads.length);
+    for (let j = 0; j < n; j++) {
+      const r = reps[Math.min(j, reps.length - 1)];
+      sets.push({ itemIdx: i, key: k, plannedKey: it.key, name: k === it.key ? it.name : exInfo(k).name, i: j + 1,
+        load: kind === 'load' ? loads[Math.min(j, loads.length - 1)] : null, reps: kind === 'time' ? null : r, secs: kind === 'time' ? r : null, effort: null, ts: null });
+    }
+  });
+  if (!sets.length) { toast('Preencha pelo menos um exercício'); return; }
+  let start = at(document.getElementById('mStart').value), end = at(document.getElementById('mEnd').value);
+  if (start && end && end < start) end += 86400000;
+  const week = L.cycleWeek(S, cycle, date);
+  const s = { id: uid(), cycleId: cycle.id, dayId: day.id, dayLabel: day.label, week, date, start, end: end || start || new Date(`${date}T12:00:00`).getTime(),
+    imported: false, manual: true, sets, pain: {}, note: 'Lançado depois' };
+  S.sessions.push(s);
+  markDirty(S, 'sessions', s.id);
+  persist(); closeModal(); render();
+  toast(`${day.label} de ${L.fmtDateBR(date)} salvo (${sets.length} séries)`);
+  trySync();
+}
+
 // ---------------------------------------------------------------- ações
 function startWorkout(dayId) {
   const cycle = L.currentCycle(S);
@@ -501,7 +615,10 @@ function startWorkout(dayId) {
   const week = L.cycleWeek(S, cycle);
   const id = uid();
   S.sessions.push({ id, cycleId: cycle.id, dayId: day.id, dayLabel: day.label, week, date: L.todayISO(), start: Date.now(), end: null, imported: false, sets: [], pain: {}, note: '' });
-  S.active = { sessionId: id, order: day.items.map((_, i) => i), cur: 0, swaps: {}, postponed: {}, finished: {}, inputs: {}, extra: {}, rest: null, alert: null };
+  const fx = fixedFor(cycle.id);
+  const swaps = {};
+  day.items.forEach((it, i) => { if (fx[it.key]) swaps[i] = fx[it.key]; });
+  S.active = { sessionId: id, order: day.items.map((_, i) => i), cur: 0, swaps, postponed: {}, finished: {}, inputs: {}, extra: {}, rest: null, alert: null };
   persist();
   view = 'workout';
   requestWake();
@@ -649,10 +766,20 @@ document.addEventListener('click', async (ev) => {
     case 'watch-start': unlockAudio(); c.A.rest = null; c.A.watch = { idx: c.A.cur, start: Date.now() }; persist(); render(); break;
     case 'watch-stop': {
       const secs = Math.round((Date.now() - c.A.watch.start) / 1000);
-      const inp = c.A.inputs[c.A.watch.idx];
-      if (inp) inp.secs = secs;
-      c.A.watch = null; persist(); render();
-      toast(`${secs}s registrados: confira e toque em como foi`);
+      const widx = c.A.watch.idx;
+      c.A.watch = null;
+      if (secs < 3) { persist(); render(); toast('Cronômetro cancelado'); break; }
+      c.A.cur = widx;
+      const it = c.day.items[widx];
+      const inp = c.A.inputs[widx] || (c.A.inputs[widx] = {});
+      inp.secs = secs;
+      // esforço: pelo alvo atingido (abaixo do mínimo = Difícil, no máximo ou acima = Ok, entre = alvo da série)
+      const n = setsFor(c.session, widx).length + 1;
+      const tgt = L.targetEffort(it, c.cycle, c.session.week, n).idx;
+      const eff = it.repMin && secs < it.repMin ? 2 : tgt;
+      render();
+      logSet(eff);
+      toast(`Série ${n}: ${secs}s registrados (${L.EFFORTS[eff].label}). Descanso iniciado`);
       break;
     }
     case 'undo': {
@@ -679,6 +806,17 @@ document.addEventListener('click', async (ev) => {
       c.A.finished[c.A.cur] = true; persist(); render(); break;
     }
     case 'swap': readInputs(); swapModal(); break;
+    case 'fix-swap': {
+      const item = c.day.items[c.A.cur];
+      fixedFor(c.cycle.id)[item.key] = v;
+      c.A.swaps[c.A.cur] = v; delete c.A.inputs[c.A.cur];
+      persist(); render();
+      toast(`Fixado: ${exInfo(v).name} no lugar de ${exInfo(item.key, item.name).name}. Desfaça na aba Plano`);
+      break;
+    }
+    case 'unfix-swap': { const cy = L.currentCycle(S); delete fixedFor(cy.id)[v]; persist(); render(); toast('Troca fixa desfeita'); break; }
+    case 'manual': if (S.active) { toast('Finalize o treino em andamento antes'); break; } manualModal(v); break;
+    case 'manual-save': saveManual(document.getElementById('mDay')?.value || v); break;
     case 'swap-to': {
       const idx = c.A.cur;
       const item = c.day.items[idx];
@@ -742,6 +880,12 @@ document.addEventListener('change', (ev) => {
   if (t.id === 'histSel') { histKey = t.value; render(); }
   if (t.dataset.act === 'cycle-sel') { S.settings.cycleId = t.value || null; S.settings.weekOffset = 0; persist(); render(); }
   if (t.matches('.entry input[data-f]')) { readInputs(); persist(); }
+  if (t.id === 'mDay' || t.id === 'mDate') {
+    // refaz a lista do treino escolhido; mantém o que já foi digitado se o treino não mudou
+    const keep = t.id === 'mDate' ? [...document.querySelectorAll('.man-list input, #mStart, #mEnd')].map(i => i.value) : null;
+    manualModal(document.getElementById('mDay').value, document.getElementById('mDate').value);
+    if (keep) [...document.querySelectorAll('.man-list input, #mStart, #mEnd')].forEach((i, n) => { if (keep[n] != null) i.value = keep[n]; });
+  }
   if (t.id === 'impFile' && t.files[0]) {
     t.files[0].text().then(txt => {
       try { const d = JSON.parse(txt); if (!d.plan || !d.sessions) throw new Error(); if (confirm('Substituir os dados deste aparelho pelo backup?')) { S = { ...load(), ...d }; persist(); render(); toast('Backup restaurado'); } }
