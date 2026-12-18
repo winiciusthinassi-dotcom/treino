@@ -12,7 +12,11 @@ const app = document.getElementById('app');
 const modalEl = document.getElementById('modal');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const persist = () => save(S);
+let saveWarned = false;
+const persist = () => {
+  if (save(S)) { saveWarned = false; return; }
+  if (!saveWarned) { saveWarned = true; toast('Sem espaço no iPhone para salvar. Libere espaço; os dados seguem enviados à planilha'); trySync(); }
+};
 
 // ---------------------------------------------------------------- utilidades de UI
 function toast(msg) {
@@ -111,6 +115,10 @@ const fixedFor = (cycleId) => ((S.fixedSwaps || (S.fixedSwaps = {}))[cycleId] ||
 
 // ---------------------------------------------------------------- RENDER
 function render() {
+  try { renderInner(); }
+  catch (e) { console.error(e); if (window.showRecovery) window.showRecovery(e && e.stack || e); }
+}
+function renderInner() {
   if (view === 'workout' && S.active) { renderWorkout(); return; }
   view = 'tabs';
   const body = { hoje: renderHome, plano: renderPlan, historico: renderHistory, peso: renderWeight, ajustes: renderSettings }[tab]();
@@ -171,7 +179,7 @@ function renderHome() {
           const val = s.kind === 'time' ? `${s.secs}s` : s.kind === 'bw' ? `${it.repText}` : (s.load != null ? `${L.fmtKg(s.load)} kg` : '—');
           return `<li><span>${esc(exInfo(it.key, it.name).name)}</span><b>${it.sets}× · ${esc(val)}</b></li>`;
         }).join('')}</ul>
-        <button class="btn primary big" data-act="start" data-v="${esc(sug.day.id)}">Iniciar treino</button>
+        <button class="btn primary big" data-act="start" data-v="${esc(sug.day.id)}">Iniciar treino</button>${prefetchDay(sug.day, cycle)}
       </div>`;
     } else {
       html += `<div class="card"><h2>${esc(sug.reason)}</h2>${sug.note ? `<div class="muted small">${esc(sug.note)}</div>` : ''}
@@ -198,6 +206,16 @@ function renderHome() {
     html += `<details class="card"><summary><h2>Regras do ${esc(cycle.name)}</h2></summary><ol class="rules">${cycle.rules.map(r => `<li>${esc(r.replace(/^\d+\.\s*/, ''))}</li>`).join('')}</ol></details>`;
   }
   return html;
+}
+
+// Baixa antes as imagens do treino sugerido (ficam guardadas para a academia sem sinal).
+const prefetched = new Set();
+function prefetchDay(day, cycle) {
+  if (prefetched.has(day.id)) return '';
+  prefetched.add(day.id);
+  const fx = fixedFor(cycle.id);
+  setTimeout(() => day.items.forEach(it => imgUrls(fx[it.key] || it.key).forEach(u => fetch(u).catch(() => {}))), 1500);
+  return '';
 }
 
 // ---------- TREINO
@@ -914,6 +932,9 @@ document.addEventListener('change', (ev) => {
 
 // ---------------------------------------------------------------- início
 render();
+window.__booted = true;
+// Pede ao iOS para não apagar os dados do app quando faltar espaço
+try { navigator.storage?.persist?.(); } catch {}
 if (location.hash.startsWith('#cfg=')) {
   const h = location.hash;
   history.replaceState(null, '', location.pathname);
@@ -921,4 +942,9 @@ if (location.hash.startsWith('#cfg=')) {
 }
 if (S.active) requestWake();
 autoSync(true);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    // procura versão nova ao voltar para o app; ela é baixada inteira e vale na próxima abertura
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+}

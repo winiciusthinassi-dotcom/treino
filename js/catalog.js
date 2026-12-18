@@ -214,5 +214,5 @@ export function exInfo(key, fallbackName) {
 export function imgUrls(key) {
   const c = CATALOG[key];
   if (!c || !c.img) return [];
-  return [`img/ex/${c.img}/0.jpg`, `img/ex/${c.img}/1.jpg`];
+  return [`img/ex/${c.img}/0.webp`, `img/ex/${c.img}/1.webp`];
 }

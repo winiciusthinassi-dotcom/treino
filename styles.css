@@ -245,3 +245,8 @@ i.lg.l1 { background: var(--accent); } i.lg.l2 { background: var(--blue); } i.lg
 .man-in { display: flex; gap: 8px; margin-top: 4px; }
 .man-in label { flex: 1; margin: 0; font-size: 11px; }
 .man-in input { width: 100%; text-align: center; }
+
+/* tela de recuperação */
+#recover { position: fixed; inset: 0; z-index: 50; background: var(--bg, #0e0f12); display: flex; align-items: center; justify-content: center; padding: 24px; }
+#recover .rc-box { max-width: 360px; width: 100%; display: flex; flex-direction: column; gap: 12px; }
+#recover pre { white-space: pre-wrap; font-size: 11px; color: var(--muted); max-height: 160px; overflow: auto; }

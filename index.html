@@ -18,6 +18,56 @@
   <div id="app"></div>
   <div id="modal" class="modal"></div>
   <div id="toast" class="toast"></div>
+  <script>
+    // Tela de recuperação: aparece se o app der erro ou não abrir em 8 s. Os dados ficam no aparelho.
+    (function () {
+      function pending() {
+        try { var d = JSON.parse(localStorage.getItem('treino.v1') || '{}').dirty || {}; return (d.sessions || []).length + (d.weights || []).length; } catch (e) { return 0; }
+      }
+      window.showRecovery = function (msg) {
+        if (document.getElementById('recover')) return;
+        var p = pending();
+        var el = document.createElement('div');
+        el.id = 'recover';
+        el.innerHTML = '<div class="rc-box"><h1>O app não abriu</h1><p>Seus treinos estão guardados neste aparelho' + (p ? ' (' + p + ' ainda não enviado(s) para a planilha)' : ' e na planilha') + '.</p>' +
+          '<button class="btn primary big" id="rcReload">Tentar de novo</button>' +
+          '<button class="btn big" id="rcUpdate">Atualizar o app</button>' +
+          '<button class="btn big" id="rcPlan">Recarregar o plano da planilha</button>' +
+          '<button class="btn ghost" id="rcBackup">Salvar cópia dos dados</button>' +
+          '<p class="muted small">Nenhuma opção apaga treinos ou peso. Atualizar baixa o app de novo; recarregar o plano busca de novo os treinos do ciclo na planilha.</p>' +
+          (msg ? '<details><summary class="muted small">Detalhe técnico</summary><pre>' + String(msg).replace(/[<&]/g, '') + '</pre></details>' : '') + '</div>';
+        document.body.appendChild(el);
+        document.getElementById('rcReload').onclick = function () { location.reload(); };
+        document.getElementById('rcUpdate').onclick = async function () {
+          try {
+            var regs = await navigator.serviceWorker.getRegistrations(); for (var r of regs) await r.unregister();
+            var keys = await caches.keys(); for (var k of keys) await caches.delete(k);
+          } catch (e) {}
+          location.reload();
+        };
+        document.getElementById('rcPlan').onclick = function () {
+          try {
+            var st = JSON.parse(localStorage.getItem('treino.v1') || '{}');
+            if (st.active) { // treino em andamento: fecha e guarda o que já foi feito
+              var ses = (st.sessions || []).find(function (x) { return x.id === st.active.sessionId; });
+              if (ses && ses.sets && ses.sets.length) { ses.end = Date.now(); st.dirty = st.dirty || { sessions: [], weights: [] }; if (st.dirty.sessions.indexOf(ses.id) < 0) st.dirty.sessions.push(ses.id); }
+            }
+            st.plan = { cycles: [] }; st.active = null; if (st.settings) st.settings.lastPull = null;
+            localStorage.setItem('treino.v1', JSON.stringify(st));
+          } catch (e) {}
+          location.reload();
+        };
+        document.getElementById('rcBackup').onclick = function () {
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([localStorage.getItem('treino.v1') || '{}'], { type: 'application/json' }));
+          a.download = 'treino-backup.json'; a.click();
+        };
+      };
+      window.addEventListener('error', function (e) { if (!window.__booted) showRecovery(e.message); });
+      window.addEventListener('unhandledrejection', function (e) { if (!window.__booted) showRecovery(e.reason && e.reason.message); });
+      setTimeout(function () { if (!window.__booted) showRecovery('Tempo esgotado ao abrir'); }, 8000);
+    })();
+  </script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

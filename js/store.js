@@ -27,8 +27,9 @@ export function load() {
   }
 }
 
+// Devolve false se o aparelho recusou gravar (sem espaço). O app avisa e os dados seguem na memória.
 export function save(state) {
-  localStorage.setItem(KEY, JSON.stringify(state));
+  try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; }
 }
 
 export function uid() {
