@@ -62,8 +62,21 @@ export function currentCycle(state, today = todayISO()) {
 
 export function cycleWeek(state, cycle, today = todayISO()) {
   if (!cycle) return 1;
-  const w = Math.floor(daysBetween(cycle.start, today) / 7) + 1 + (state.settings.weekOffset || 0);
+  // semanas de segunda a domingo, contadas a partir da semana em que o ciclo começa
+  const w = Math.floor(daysBetween(mondayOf(cycle.start), today) / 7) + 1 + (state.settings.weekOffset || 0);
   return Math.max(1, w);
+}
+
+// Se já há treinos nesta semana do calendário, a semana do ciclo é a deles (corrige o ajuste ‹ › sozinho).
+export function alignWeekOffset(state, cycle, today = todayISO()) {
+  if (!cycle) return false;
+  const mon = mondayOf(today);
+  const ws = state.sessions.filter(s => s.cycleId === cycle.id && s.date >= mon && s.date <= today && s.week && (s.end || s.imported)).map(s => s.week);
+  if (!ws.length) return false;
+  const want = Math.max(...ws), cur = cycleWeek(state, cycle, today);
+  if (want === cur) return false;
+  state.settings.weekOffset = (state.settings.weekOffset || 0) + want - cur;
+  return true;
 }
 
 // Semanas com percentual (ex.: 1 = 70%, 2 = 90%, 6 = 90%)

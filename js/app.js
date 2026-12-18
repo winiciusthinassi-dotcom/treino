@@ -90,6 +90,7 @@ async function autoSync(force = false) {
   try {
     const before = S.sessions.length + S.weights.length;
     await pull(S);
+    if (L.alignWeekOffset(S, L.currentCycle(S))) persist();
     const busy = view !== 'tabs' || modalEl.classList.contains('open') || document.activeElement?.matches('input, select, textarea');
     if (!busy) render();
     const added = S.sessions.length + S.weights.length - before;
@@ -188,12 +189,15 @@ function renderHome() {
   }
 
   // Semana
-  const order = [1, 2, 3, 4, 5, 6, 0];
-  const wdNow = new Date().getDay();
-  html += `<div class="card"><h2>Semana ${week}</h2><div class="weekstrip">${order.map(wd => {
-    const d = cycle.days.find(x => x.weekday === wd);
-    const done = d && sug.done.has(d.id);
-    return `<div class="wd ${wd === wdNow ? 'today' : ''} ${done ? 'done' : ''} ${d ? '' : 'rest'}"><b>${L.WD_SHORT[wd]}</b><span>${d ? esc(d.label.replace(/^(Upper|Lower) /, (m) => m[0])) : '—'}</span><i>${done ? '✓' : ''}</i></div>`;
+  // semana do calendário (seg a dom): marca o treino no dia em que foi feito de verdade
+  const short = (label) => esc(label.replace(/^(Upper|Lower) /, (m) => m[0]).replace(/^Pontos Fracos$/i, 'PF'));
+  const mon = L.mondayOf(today);
+  html += `<div class="card"><h2>Semana ${week}</h2><div class="weekstrip">${[0, 1, 2, 3, 4, 5, 6].map(n => {
+    const iso = new Date(new Date(mon + 'T12:00:00').getTime() + n * 86400000).toISOString().slice(0, 10);
+    const sess = S.sessions.find(x => x.date === iso && (x.end || x.imported) && x.cycleId === cycle.id);
+    const isToday = iso === today;
+    const label = sess ? short(sess.dayLabel) : isToday && sug.day && !S.active ? short(sug.day.label) : iso < today ? '—' : '';
+    return `<div class="wd ${isToday ? 'today' : ''} ${sess ? 'done' : ''} ${!sess && iso < today ? 'rest' : ''}"><b>${L.WD_SHORT[(n + 1) % 7]}</b><span>${label}</span><i>${sess ? '✓' : ''}</i></div>`;
   }).join('')}</div>
   ${sug.pending.length ? `<div class="muted small">Faltam: ${sug.pending.map(d => esc(d.label)).join(', ')}</div>` : '<div class="ok small">Semana completa 🎉</div>'}</div>`;
 
@@ -931,6 +935,7 @@ document.addEventListener('change', (ev) => {
 });
 
 // ---------------------------------------------------------------- início
+if (L.alignWeekOffset(S, L.currentCycle(S))) persist();
 render();
 window.__booted = true;
 // Pede ao iOS para não apagar os dados do app quando faltar espaço
