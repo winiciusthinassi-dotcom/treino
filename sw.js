@@ -1,5 +1,5 @@
 // Funciona sem internet: guarda o app no aparelho. Imagens são guardadas na primeira vez que aparecem.
-const VERSION = 'treino-v4';
+const VERSION = 'treino-v5';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/catalog.js', 'js/logic.js', 'js/parse.js',
   'js/store.js', 'js/sync.js', 'icons/icon-180.png', 'icons/icon-192.png'];
 

@@ -75,7 +75,25 @@ async function trySync(silent = true) {
     if (!silent) toast('Falha ao enviar: ' + e.message);
   } finally { syncing = false; if (view === 'tabs' && tab === 'ajustes') render(); }
 }
-window.addEventListener('online', () => trySync());
+// Ao abrir o app (ou voltar para ele): envia o pendente e importa a planilha, no máximo a cada 5 min.
+// Assim treinos lançados por outro caminho (ou por mim, direto na planilha) aparecem sem tocar em "Importar".
+let pulling = false;
+async function autoSync(force = false) {
+  if (pulling || !S.settings.syncUrl || !navigator.onLine) return;
+  await trySync();
+  if (!force && S.settings.lastPull && Date.now() - S.settings.lastPull < 5 * 60000) return;
+  pulling = true;
+  try {
+    const before = S.sessions.length + S.weights.length;
+    await pull(S);
+    const busy = view !== 'tabs' || modalEl.classList.contains('open') || document.activeElement?.matches('input, select, textarea');
+    if (!busy) render();
+    const added = S.sessions.length + S.weights.length - before;
+    if (added > 0) toast(`Planilha: ${added} registro(s) novo(s)`);
+  } catch {} finally { pulling = false; }
+}
+window.addEventListener('online', () => autoSync());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync(); });
 
 // ---------------------------------------------------------------- contexto do treino ativo
 function ctx() {
@@ -902,5 +920,5 @@ if (location.hash.startsWith('#cfg=')) {
   applyConfigText(h);
 }
 if (S.active) requestWake();
-trySync();
+autoSync(true);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
