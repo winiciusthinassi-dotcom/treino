@@ -314,6 +314,20 @@ const isLowerB = (d) => /lower b/i.test(d.label);
 const isUpper = (d) => dayType(d) === 'U';
 const wIdx = (wd) => (wd + 6) % 7; // seg=0 ... dom=6
 
+// Dias de treino escolhidos pela pessoa (Ajustes). null = usa os dias da planilha.
+export function trainDaysFor(state) {
+  const t = state.settings.trainDays;
+  return Array.isArray(t) && t.length ? [...new Set(t)].sort((a, b) => wIdx(a) - wIdx(b)) : null;
+}
+// Treinos na ordem do plano, com o dia da semana em que caem para esta pessoa.
+// Com dias próprios, o 1º treino vai para o 1º dia escolhido, e assim por diante;
+// treinos a mais que dias ficam sem dia fixo (entram onde der).
+export function scheduledDays(state, cycle, td = trainDaysFor(state)) {
+  const base = [...cycle.days].sort((a, b) => wIdx(a.weekday ?? 6) - wIdx(b.weekday ?? 6) || a.order - b.order);
+  if (!td) return base;
+  return base.map((d, i) => ({ ...d, planWeekday: d.weekday, weekday: td[i] ?? null }));
+}
+
 // Treino sugerido para hoje: segue a SEQUÊNCIA da semana, não o dia fixo.
 // - Faltou um dia: o próximo treino pendente vem hoje (tudo anda um dia; o descanso de quarta absorve o atraso).
 // - Semana apertada (mais treinos pendentes que dias até sábado): sai o de Pontos fracos, nunca o Lower B.
@@ -325,7 +339,8 @@ export function suggestDay(state, cycle, week, today = todayISO()) {
   const ti = wIdx(wd);
   const weekSessions = sessionsInWeek(state, cycle, week).filter(s => s.end || s.imported);
   const done = new Set(weekSessions.map(s => s.dayId));
-  const days = [...cycle.days].sort((a, b) => wIdx(a.weekday ?? 6) - wIdx(b.weekday ?? 6) || a.order - b.order);
+  const td = trainDaysFor(state);
+  const days = scheduledDays(state, cycle, td).sort((a, b) => (a.weekday == null ? 99 : wIdx(a.weekday)) - (b.weekday == null ? 99 : wIdx(b.weekday)) || a.order - b.order);
   const pending = days.filter(d => !done.has(d.id));
   const todays = days.find(d => d.weekday === wd) || null;
   const out = { day: null, reason: '', note: '', pending, done, days, dropped: [] };
@@ -348,7 +363,8 @@ export function suggestDay(state, cycle, week, today = todayISO()) {
   if (!pending.length) { out.reason = 'Todos os treinos da semana feitos 🎉'; return out; }
 
   // dias disponíveis até sábado (domingo fica de descanso; no domingo, só ele)
-  const slots = ti === 6 ? 1 : 6 - ti;
+  // com dias próprios: os dias de treino que ainda faltam na semana (+ hoje, se for dia livre, para recuperar)
+  const slots = td ? Math.max(1, td.filter(w => wIdx(w) >= ti).length + (td.includes(wd) ? 0 : 1)) : (ti === 6 ? 1 : 6 - ti);
   let kept = [...pending];
   while (kept.length > slots) {
     const weak = kept.find(isWeak);
@@ -379,7 +395,7 @@ export function suggestDay(state, cycle, week, today = todayISO()) {
 
   const dname = (d) => d.weekday != null ? WD_SHORT[d.weekday].toLowerCase() : '';
   if (swappedType) out.reason = `Ontem foi ${yest.label}: hoje ${pick.label} para alternar e recuperar`;
-  else if (todays && pick.id === todays.id) out.reason = `Treino de ${dname(pick)}, como no plano`;
+  else if (todays && pick.id === todays.id) out.reason = `Treino de ${dname(pick)}, ${td ? 'nos seus dias' : 'como no plano'}`;
   else if (pick.weekday != null && wIdx(pick.weekday) < ti) out.reason = `O de ${dname(pick)} ficou para trás: a sequência anda um dia`;
   else out.reason = `Próximo da sequência (você está adiantado)`;
   if (isRestDay) out.reason += ' · hoje era descanso, mas dá para recuperar o atraso';

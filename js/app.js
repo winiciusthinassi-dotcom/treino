@@ -173,8 +173,11 @@ function cardioSuggest(minutes, label) {
   const c = cardioCfg();
   if (c.mode === 'off') return null;
   if (c.mode === 'fixed') {
-    if (c.days && !c.days.includes(new Date().getDay())) return null;
-    return { min: c.fixedMin, type: c.type, why: c.days ? 'cardio fixo de hoje' : 'cardio fixo' };
+    // o cardio acompanha o treino (o dia dele na planilha), mesmo se a pessoa treina em outros dias
+    const pd = label ? L.currentCycle(S)?.days.find(d => d.label === label) : null;
+    const wd = pd?.weekday ?? new Date().getDay();
+    if (c.days && !c.days.includes(wd)) return null;
+    return { min: c.fixedMin, type: c.type, why: c.days ? 'cardio fixo deste treino' : 'cardio fixo' };
   }
   const avg = avgWorkoutMin();
   if (!avg || minutes == null) return null;
@@ -183,7 +186,7 @@ function cardioSuggest(minutes, label) {
   return { min: Math.min(30, Math.max(10, Math.floor(spare / 5) * 5)), type: c.type, why: `treino ~${Math.round(spare)} min mais curto que a sua média (${avg} min)` };
 }
 
-const APP_VERSION = 'v13';
+const APP_VERSION = 'v14';
 
 // ---------------------------------------------------------------- RENDER
 function render() {
@@ -632,11 +635,33 @@ function cardioCard() {
   const c = cardioCfg(), avg = avgWorkoutMin();
   const opt = (v, t) => `<option value="${v}"${c.mode === v ? ' selected' : ''}>${t}</option>`;
   return `<div class="card"><h2>Cardio</h2>
-    <div class="xs muted" style="margin:4px 0 10px">${c.days ? `Dias: ${c.days.map(d => L.WD_SHORT[d].toLowerCase()).join(', ')}. ` : ''}${avg ? `Sua média de treino: ${avg} min.` : 'A média aparece depois de 3 treinos.'} No modo "quando sobrar tempo", o app sugere cardio nos treinos mais curtos que a média.</div>
+    <div class="xs muted" style="margin:4px 0 10px">${c.days ? `Depois dos treinos: ${(L.currentCycle(S)?.days || []).filter(d => c.days.includes(d.weekday)).map(d => shortLabel(d.label)).join(', ') || c.days.map(d => L.WD_SHORT[d].toLowerCase()).join(', ')}. ` : ''}${avg ? `Sua média de treino: ${avg} min.` : 'A média aparece depois de 3 treinos.'} No modo "quando sobrar tempo", o app sugere cardio nos treinos mais curtos que a média.</div>
     <select id="cdMode">${opt('spare', 'Quando sobrar tempo')}${opt('fixed', 'Fixo em todo treino')}${opt('off', 'Desligado')}</select>
     <div class="row gap" style="margin-top:8px"><label class="grow"><span class="xs muted">Minutos (fixo)</span><input id="cdMin" type="number" inputmode="numeric" value="${c.fixedMin}"></label>
       <label class="grow"><span class="xs muted">Tipo</span><input id="cdType" value="${esc(c.type)}"></label></div>
     <button class="btn wide" style="margin-top:10px" data-act="save-cardio">Salvar cardio</button></div>`;
+}
+
+// Dias em que a pessoa vai à academia: os treinos do plano são distribuídos nesses dias, na ordem
+let tdDraft = null;
+function trainDaysCard() {
+  const cycle = L.currentCycle(S);
+  if (!cycle) return '';
+  const saved = L.trainDaysFor(S);
+  const planDays = [...new Set(cycle.days.filter(d => d.weekday != null).map(d => d.weekday))];
+  const sel = tdDraft || saved || planDays;
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  const sorted = order.filter(w => sel.includes(w));
+  const prev = L.scheduledDays(S, cycle, sorted.length ? sorted : null);
+  const n = cycle.days.length;
+  const msg = sorted.length < n ? `${n} treinos para ${sorted.length} dias: os que não couberem saem na semana corrida.`
+    : sorted.length > n ? `${sorted.length - n} dia(s) a mais que treinos: ficam livres.` : '';
+  return `<div class="card"><h2>Dias de treino</h2>
+    <div class="xs muted" style="margin:4px 0 10px">Marque os dias em que você vai à academia. O app coloca os treinos do plano nesses dias, na ordem, e o cardio acompanha o treino.${saved ? '' : ' Agora: os dias da planilha.'}</div>
+    <div class="seg">${order.map(w => `<button class="${sel.includes(w) ? 'on' : ''}" data-act="td-toggle" data-v="${w}">${L.WD_SHORT[w]}</button>`).join('')}</div>
+    <ul class="list" style="margin-top:8px">${prev.filter(d => d.weekday != null).map(d => `<li style="padding:6px 0"><div class="main small">${esc(d.label)}</div><div class="side small">${L.WD_SHORT[d.weekday].toLowerCase()}</div></li>`).join('')}</ul>
+    ${msg ? `<div class="xs muted" style="margin-top:6px">${msg}</div>` : ''}
+    <div class="row gap" style="margin-top:10px"><button class="btn grow" data-act="save-days"${tdDraft ? '' : ' disabled'}>Salvar dias</button>${saved ? '<button class="btn ghost" data-act="reset-days">Usar os da planilha</button>' : ''}</div></div>`;
 }
 
 // testes em casa: a sugestão vai direto para quem desenvolve (folha de compartilhar do iPhone)
@@ -662,6 +687,7 @@ function renderSettings() {
       <label>Token<div class="row gap"><input id="sTok" value="${esc(st.token)}" placeholder="gere e cole no Apps Script"><button class="btn" data-act="gen-token">Gerar</button><button class="btn" data-act="copy-token">Copiar</button></div></label>
       <button class="btn primary" data-act="save-sync">Salvar</button></details>
   </div>
+  ${trainDaysCard()}
   ${cardioCard()}
   ${feedbackCard()}
   ${cycles.length ? `<div class="card"><h2>Ciclo</h2>
@@ -858,7 +884,7 @@ function logSet(effort) {
 
 function cardioBox(session) {
   if (session.cardio) return `<div class="card outline" style="margin-top:12px"><div class="row gap">${ic('check', 'sm')}<span>Cardio: <b>${session.cardio.min} min</b> · ${esc(session.cardio.type)}</span><button class="link xs" data-act="cardio-undo" style="margin-left:auto">desfazer</button></div></div>`;
-  const cs = cardioSuggest(session.start ? (Date.now() - session.start) / 60000 : null);
+  const cs = cardioSuggest(session.start ? (Date.now() - session.start) / 60000 : null, session.dayLabel);
   if (!cs) return '';
   return `<div class="card outline" style="margin-top:12px"><div class="eyebrow">Cardio sugerido</div>
     <div style="font-weight:500;margin-top:2px">${cs.min} min · ${esc(cs.type)}</div><div class="xs muted">${esc(cs.why)}</div>
@@ -1038,6 +1064,16 @@ document.addEventListener('click', async (ev) => {
     case 'cardio-done': c.session.cardio = { min: Number(v), type: cardioCfg().type }; persist(); render(); break;
     case 'cardio-other': { const m = parseInt(prompt('Quantos minutos de cardio?', '15'), 10); if (m > 0) { c.session.cardio = { min: m, type: cardioCfg().type }; persist(); render(); } break; }
     case 'cardio-undo': delete c.session.cardio; persist(); render(); break;
+    case 'td-toggle': {
+      const cyc = L.currentCycle(S), w = +v;
+      const base = tdDraft || L.trainDaysFor(S) || [...new Set(cyc.days.filter(d => d.weekday != null).map(d => d.weekday))];
+      tdDraft = base.includes(w) ? base.filter(x => x !== w) : [...base, w];
+      render(); break;
+    }
+    case 'save-days':
+      if (!tdDraft?.length) { toast('Escolha pelo menos um dia'); break; }
+      S.settings.trainDays = tdDraft; tdDraft = null; persist(); toast('Dias de treino salvos'); render(); break;
+    case 'reset-days': S.settings.trainDays = null; tdDraft = null; persist(); toast('Voltou para os dias da planilha'); render(); break;
     case 'save-cardio': {
       const planC = L.currentCycle(S)?.cardio, mode = document.getElementById('cdMode').value;
       S.settings.cardio = { mode, days: mode === 'fixed' && planC?.mode === 'fixed' ? planC.days : null, fixedMin: parseInt(document.getElementById('cdMin').value, 10) || 15, type: document.getElementById('cdType').value.trim() || 'Esteira inclinada' };
