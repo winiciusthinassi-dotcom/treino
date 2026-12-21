@@ -130,7 +130,8 @@ export function parseCycleTab(name, rows, cycleId, fallbackStart) {
   const header = rows[h].map(norm);
   const col = (n) => header.indexOf(n);
   const cDay = col('dia'), cOrd = col('ordem'), cEx = col('exercicio'), cSer = col('series'), cReps = col('reps'),
-    cRest = col('descanso'), cRpe = col('rpe'), cInit = col('carga inicial'), cObs = header.findIndex(x => x.startsWith('observ'));
+    cRest = col('descanso'), cRpe = col('rpe'), cInit = col('carga inicial'), cObs = header.findIndex(x => x.startsWith('observ')),
+    cAlt = header.findIndex(x => x.startsWith('varia') || x.startsWith('alternativ'));
   const weekCols = [];
   header.forEach((x, i) => {
     const m = x.match(/^sem (\d+) - carga$/);
@@ -175,6 +176,9 @@ export function parseCycleTab(name, rows, cycleId, fallbackStart) {
       restMin: rest.min, restMax: rest.max, restText: String(row[cRest] || ''), rpe: String(row[cRpe] || ''),
       initLoad: /\d/.test(initRaw) ? parseNum(initRaw) : null, initText: initRaw, note: cObs >= 0 ? String(row[cObs] || '') : '',
       kind,
+      // Variações sugeridas pela planilha ("Agachamento Sumô, Búlgaro"): aparecem primeiro em Trocar
+      alts: cAlt >= 0 ? String(row[cAlt] || '').split(/\s*(?:[,;]|\bou\b)\s*/i).map(x => x.trim()).filter(Boolean)
+        .map(n => ({ key: keyForName(n), name: n })).filter(a => a.key !== key) : [],
     });
     // histórico por semana
     for (const wc of weekCols) {

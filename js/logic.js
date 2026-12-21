@@ -306,7 +306,7 @@ export function sessionsInWeek(state, cycle, week) {
 
 // Tipo do treino, para alternar membros superiores e inferiores
 export function dayType(day) {
-  if (/lower|inferior|perna|gl[uú]teo/i.test(day.label)) return 'L';
+  if (/lower|inferior|perna|gl[uú]teo|quadr|posterior|adutor|coxa/i.test(day.label)) return 'L';
   return 'U'; // Upper e Pontos fracos (peito, ombro, braços)
 }
 const isWeak = (d) => /ponto|fraco/i.test(d.label);

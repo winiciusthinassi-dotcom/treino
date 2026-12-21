@@ -141,7 +141,7 @@ const kindFor = (item, key) => (key === item.key ? item.kind : (CATALOG[key]?.ki
 const fixedFor = (cycleId) => ((S.fixedSwaps || (S.fixedSwaps = {}))[cycleId] || (S.fixedSwaps[cycleId] = {}));
 const isoAdd = (iso, n) => new Date(new Date(iso + 'T12:00:00').getTime() + n * 86400000).toISOString().slice(0, 10);
 const shortLabel = (label) => {
-  const s = label.replace(/^(Upper|Lower) /, (m) => m[0]).replace(/^Pontos Fracos$/i, 'PF');
+  const s = label.replace(/^(Upper|Lower) /, (m) => m[0]).replace(/^Pontos Fracos$/i, 'PF').replace(/^(?:Treino )?([A-F])\s*[-–:·].*$/, '$1');
   // outros nomes ("Glúteo + Core") viram iniciais: GC
   return s.length <= 3 ? s : s.split(/\s+/).filter(w => /[a-zà-ú0-9]/i.test(w)).map(w => w[0]).join('').toUpperCase().slice(0, 3);
 };
@@ -183,7 +183,7 @@ function cardioSuggest(minutes, label) {
   return { min: Math.min(30, Math.max(10, Math.floor(spare / 5) * 5)), type: c.type, why: `treino ~${Math.round(spare)} min mais curto que a sua média (${avg} min)` };
 }
 
-const APP_VERSION = 'v12';
+const APP_VERSION = 'v13';
 
 // ---------------------------------------------------------------- RENDER
 function render() {
@@ -415,6 +415,7 @@ function renderWorkout() {
     ${(() => { const m = groupOf(day, idx); if (!m) return ''; const nx = m[m.indexOf(idx) + 1]; return `<div class="note"><b>Bi-set ${esc(item.ord)}</b> · ${m.map(j => esc(exInfo(itemKey(A, day, j), day.items[j].name).name)).join(' + ')}. ${nx != null ? `Sem descanso: depois desta série, vá direto para ${esc(exInfo(itemKey(A, day, nx), day.items[nx].name).name)}.` : 'Depois desta série, descanse.'}</div>`; })()}
     ${swappedName ? `<div class="note">No lugar de ${esc(swappedName)}${isFixed ? ' (troca fixa)' : ''}</div>` : ''}
     ${item.note && !swappedName ? `<div class="note">${esc(item.note)}</div>` : ''}
+    ${item.alts?.length && !swappedName ? `<div class="small muted" style="margin-top:4px">Variação: ${item.alts.map(x => esc(exInfo(x.key, x.name).name)).join(' ou ')} (em Trocar)</div>` : ''}
     ${setup ? `<div class="note">Ajuste: ${esc(setup)}</div>` : ''}
     ${sug.warn ? `<div class="alert soft">${esc(sug.warn)}</div>` : ''}
     ${info.knee && pain != null && pain > 3 ? `<div class="alert">Na última vez a dor no joelho foi ${pain}/10. ${key === 'hack' ? 'Regra do plano: troque por Leg Press.' : 'Use só a amplitude sem dor.'}${key === 'hack' ? '<div class="row"><button class="btn small" data-act="swap-to" data-v="leg_press">Trocar por Leg Press</button></div>' : ''}</div>` : ''}
@@ -509,7 +510,8 @@ function renderPlan() {
         return `<li class="tap" data-act="ex-info" data-v="${esc(k)}">${exImg(k, 'thumb')}<div class="main"><b>${esc(exInfo(k, it.name).name)}</b>
           <small>${it.group ? `Bi-set ${esc(it.ord)} · ` : ''}${it.sets} × ${esc(it.repText)}${kind === 'time' ? '' : ' reps'} · descanso ${esc(it.restText)}</small>
           ${fx[it.key] ? `<small>Troca fixa no lugar de ${esc(exInfo(it.key, it.name).name)} · <button class="link xs" data-act="unfix-swap" data-v="${esc(it.key)}">desfazer</button></small>` : ''}
-          ${it.note ? `<small>${esc(it.note)}</small>` : ''}</div>
+          ${it.note ? `<small>${esc(it.note)}</small>` : ''}
+          ${it.alts?.length ? `<small>Variação: ${it.alts.map(v => esc(exInfo(v.key, v.name).name)).join(' ou ')}</small>` : ''}</div>
           <div class="side">${esc(kind === 'bw' ? '—' : loadTxt(s, kind, it))}</div></li>`;
       }).join('')}</ul>
       ${S.active ? '' : `<div class="row gap" style="margin-top:10px"><button class="btn ${isNext ? 'primary' : ''}" style="flex:1" data-act="start" data-v="${esc(d.id)}">Iniciar</button><button class="btn ghost" style="flex:1" data-act="manual" data-v="${esc(d.id)}">Lançar feito</button></div>`}
@@ -690,13 +692,14 @@ function swapModal() {
   const { A, day, cycle, session } = ctx();
   const item = day.items[A.cur];
   const cur = itemKey(A, day, A.cur);
-  const subs = [...new Set([item.key, ...(CATALOG[item.key]?.subs || []), ...(CATALOG[cur]?.subs || [])])].filter(k => k !== cur);
+  const alts = (item.alts || []).map(x => x.key);
+  const subs = [...new Set([item.key, ...alts, ...(CATALOG[item.key]?.subs || []), ...(CATALOG[cur]?.subs || [])])].filter(k => k !== cur);
   const group = CATALOG[item.key]?.group;
   const others = Object.keys(CATALOG).filter(k => !subs.includes(k) && k !== cur && CATALOG[k].group === group);
   const row = (k) => {
     const s = L.suggest(S, item, k, cycle, session.week, session.id);
     const h = s.last ? `${s.last.sets[0].load != null ? L.fmtKg(L.workingLoad(s.last.sets)) + ' kg · ' : ''}${L.fmtDateBR(s.last.session.date)}` : 'sem histórico';
-    return `<li class="tap" data-act="swap-to" data-v="${k}">${exImg(k, 'thumb')}<div class="main"><b>${esc(exInfo(k).name)}${k === item.key ? ' (original)' : ''}</b><small>${esc(h)}</small></div>${ic('chevR', 'sm dim')}</li>`;
+    return `<li class="tap" data-act="swap-to" data-v="${k}">${exImg(k, 'thumb')}<div class="main"><b>${esc(exInfo(k, (item.alts || []).find(x => x.key === k)?.name).name)}${k === item.key ? ' (original)' : alts.includes(k) ? ' · variação do plano' : ''}</b><small>${esc(h)}</small></div>${ic('chevR', 'sm dim')}</li>`;
   };
   openModal(`<h2>Trocar ${esc(exInfo(cur, item.name).name)}</h2><p class="small muted">Do mais parecido ao menos parecido. Vale só para hoje e fica registrado.</p>
     <ul class="list">${subs.map(row).join('')}</ul>
