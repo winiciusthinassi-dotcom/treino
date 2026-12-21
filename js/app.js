@@ -1,5 +1,5 @@
 import { CATALOG, exInfo, imgUrls } from './catalog.js';
-import { load, save, uid, markDirty } from './store.js';
+import { load, save, uid, markDirty, applyHidden } from './store.js';
 import * as L from './logic.js';
 import { pull, push } from './sync.js';
 
@@ -195,7 +195,7 @@ function cardioSuggest(minutes, label) {
   return { min: Math.min(30, Math.max(10, Math.floor(spare / 5) * 5)), type: c.type, why: `treino ~${Math.round(spare)} min mais curto que a sua média (${avg} min)` };
 }
 
-const APP_VERSION = 'v15';
+const APP_VERSION = 'v16';
 
 // ---------------------------------------------------------------- RENDER
 function render() {
@@ -519,13 +519,14 @@ function renderPlan() {
     html += `<details class="card plan-day ${isNext ? 'next' : ''}"${isNext ? ' open' : ''}><summary class="plan-head"><div><h2>${esc(d.label)}</h2><div class="xs muted">${d.items.length} exercícios · ~${estMin(d)} min</div></div><div class="row gap">${state}${ic('down', 'chev sm')}</div></summary>
       <ul class="list">${d.items.map(it => {
         const k = fx[it.key] || it.key, s = L.suggest(S, it, k, cycle, week), kind = kindFor(it, k);
-        return `<li class="tap" data-act="ex-info" data-v="${esc(k)}">${exImg(k, 'thumb')}<div class="main"><b>${esc(exInfo(k, it.name).name)}</b>
+        return `<li class="tap" data-act="ex-info" data-v="${esc(k)}" data-d="${esc(d.label)}" data-i="${esc(it.key)}">${exImg(k, 'thumb')}<div class="main"><b>${esc(exInfo(k, it.name).name)}</b>
           <small>${it.group ? `Bi-set ${esc(it.ord)} · ` : ''}${it.sets} × ${esc(it.repText)}${kind === 'time' ? '' : ' reps'} · descanso ${esc(it.restText)}</small>
           ${fx[it.key] ? `<small>Troca fixa no lugar de ${esc(exInfo(it.key, it.name).name)} · <button class="link xs" data-act="unfix-swap" data-v="${esc(it.key)}">desfazer</button></small>` : ''}
           ${it.note ? `<small>${esc(it.note)}</small>` : ''}
           ${it.alts?.length ? `<small>Variação: ${it.alts.map(v => esc(exInfo(v.key, v.name).name)).join(' ou ')}</small>` : ''}</div>
           <div class="side">${esc(kind === 'bw' ? '—' : loadTxt(s, kind, it))}</div></li>`;
       }).join('')}</ul>
+      ${d.hidden?.length ? `<div class="xs muted" style="padding:4px 2px 8px">Tirados do seu plano: ${d.hidden.map(h => `${esc(exInfo(h.key, h.name).name)} <button class="link xs" data-act="plan-unhide" data-d="${esc(d.label)}" data-i="${esc(h.key)}">voltar</button>`).join(' · ')}</div>` : ''}
       ${S.active ? '' : `<div class="row gap" style="margin-top:10px"><button class="btn ${isNext ? 'primary' : ''}" style="flex:1" data-act="start" data-v="${esc(d.id)}">Iniciar</button><button class="btn ghost" style="flex:1" data-act="manual" data-v="${esc(d.id)}">Lançar feito</button></div>`}
     </details>`;
   }
@@ -713,7 +714,7 @@ function renderSettings() {
 }
 
 // ---------------------------------------------------------------- modais
-function exInfoModal(key) {
+function exInfoModal(key, dayLabel, itemKey) {
   const info = exInfo(key);
   const es = S.exSettings[key] || {};
   const hist = L.exerciseHistory(S, key).slice(0, 5);
@@ -724,6 +725,9 @@ function exInfoModal(key) {
     <label>Link do vídeo<input id="exVideo" type="url" value="${esc(es.video || '')}" placeholder="https://"></label>
     <label>Incremento de carga (kg)<input id="exInc" type="number" inputmode="decimal" step="0.25" value="${L.incFor(S, key)}"></label>
     <button class="btn primary big" data-act="save-ex" data-v="${esc(key)}">Salvar</button>
+    ${dayLabel && itemKey && !S.active ? `<h3>No meu plano</h3><div class="xs muted">Vale só para você e para este ciclo. A planilha não muda.</div>
+      <div class="row gap wrap" style="margin-top:8px"><button class="btn" data-act="plan-swap" data-d="${esc(dayLabel)}" data-i="${esc(itemKey)}">Trocar de vez</button>
+      <button class="btn ghost" data-act="plan-hide" data-d="${esc(dayLabel)}" data-i="${esc(itemKey)}">Tirar do ${esc(dayLabel)}</button></div>` : ''}
     ${hist.length ? `<h3>Últimas vezes</h3><ul class="list">${hist.map(h => `<li><div class="main"><b style="font-size:14px">${L.fmtDateBR(h.session.date)}</b></div><div class="side small">${h.sets.map(s => s.secs != null ? s.secs + 's' : `${s.load != null ? L.fmtKg(s.load) : 'pc'}×${s.reps}`).join(' · ')}</div></li>`).join('')}</ul>` : ''}`);
 }
 
@@ -741,6 +745,23 @@ function swapModal() {
     return `<li class="tap" data-act="swap-to" data-v="${k}">${exImg(k, 'thumb')}<div class="main"><b>${esc(exInfo(k, (item.alts || []).find(x => x.key === k)?.name).name)}${k === item.key ? ' (original)' : alts.includes(k) ? ' · variação do plano' : ''}</b><small>${esc(h)}</small></div>${ic('chevR', 'sm dim')}</li>`;
   };
   openModal(`<h2>Trocar ${esc(exInfo(cur, item.name).name)}</h2><p class="small muted">Do mais parecido ao menos parecido. Vale só para hoje e fica registrado.</p>
+    <ul class="list">${subs.map(row).join('')}</ul>
+    ${others.length ? `<h3>Outros de ${esc(group)}</h3><ul class="list">${others.map(row).join('')}</ul>` : ''}`);
+}
+
+// Troca permanente escolhida pela aba Plano (mesma "troca fixa" do treino)
+function planSwapModal(dayLabel, itemKey) {
+  const cycle = L.currentCycle(S);
+  const day = cycle.days.find(d => d.label === dayLabel);
+  const item = day?.items.find(it => it.key === itemKey);
+  if (!item) return;
+  const cur = fixedFor(cycle.id)[itemKey] || itemKey;
+  const alts = (item.alts || []).map(x => x.key);
+  const subs = [...new Set([itemKey, ...alts, ...(CATALOG[itemKey]?.subs || [])])].filter(k => k !== cur);
+  const group = CATALOG[itemKey]?.group;
+  const others = Object.keys(CATALOG).filter(k => !subs.includes(k) && k !== cur && CATALOG[k].group === group);
+  const row = (k) => `<li class="tap" data-act="plan-fix" data-v="${k}" data-i="${esc(itemKey)}">${exImg(k, 'thumb')}<div class="main"><b>${esc(exInfo(k, (item.alts || []).find(x => x.key === k)?.name).name)}${k === itemKey ? ' (original)' : alts.includes(k) ? ' · variação do plano' : ''}</b></div>${ic('chevR', 'sm dim')}</li>`;
+  openModal(`<h2>Trocar de vez: ${esc(exInfo(cur, item.name).name)}</h2><p class="small muted">Vale para todos os treinos deste ciclo em que ele aparece. Desfaça na aba Plano.</p>
     <ul class="list">${subs.map(row).join('')}</ul>
     ${others.length ? `<h3>Outros de ${esc(group)}</h3><ul class="list">${others.map(row).join('')}</ul>` : ''}`);
 }
@@ -1112,7 +1133,26 @@ document.addEventListener('click', async (ev) => {
     case 'reduce': { const inp = c.A.inputs[c.A.cur]; inp.load = c.A.alert.reduceTo; c.A.alert = null; persist(); render(); break; }
     case 'dismiss-alert': c.A.alert = null; persist(); render(); break;
     case 'finish': readInputs(); closeModal(); finishWorkout(); break;
-    case 'ex-info': if (c) readInputs(); exInfoModal(v); break;
+    case 'ex-info': if (c) readInputs(); exInfoModal(v, t.dataset.d, t.dataset.i); break;
+    case 'plan-hide': case 'plan-unhide': {
+      if (S.active) { toast('Finalize o treino em andamento antes'); break; }
+      const cy = L.currentCycle(S), id = `${t.dataset.d}|${t.dataset.i}`;
+      const H = S.settings.hiddenEx || (S.settings.hiddenEx = {});
+      const list = new Set(H[cy.id] || []);
+      if (act === 'plan-hide') list.add(id); else list.delete(id);
+      H[cy.id] = [...list];
+      applyHidden(S); closeModal(); persist(); render();
+      toast(act === 'plan-hide' ? `${exInfo(t.dataset.i).name} saiu do ${t.dataset.d}. Para voltar, toque em "voltar" na aba Plano` : 'Exercício de volta ao plano');
+      break;
+    }
+    case 'plan-swap': planSwapModal(t.dataset.d, t.dataset.i); break;
+    case 'plan-fix': {
+      const cy = L.currentCycle(S), ik = t.dataset.i;
+      if (v === ik) delete fixedFor(cy.id)[ik]; else fixedFor(cy.id)[ik] = v;
+      closeModal(); persist(); render();
+      toast(v === ik ? 'Voltou ao exercício original' : `${exInfo(v).name} no lugar de ${exInfo(ik).name} em todos os treinos do ciclo`);
+      break;
+    }
     case 'save-ex': {
       const es = S.exSettings[v] || (S.exSettings[v] = {});
       es.setup = document.getElementById('exSetup').value.trim();

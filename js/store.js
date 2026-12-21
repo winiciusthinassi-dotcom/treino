@@ -42,8 +42,25 @@ export function markDirty(state, kind, id) {
 
 // Junta o que veio da planilha com o que já está no aparelho.
 // Sessões feitas no app (não importadas) nunca são apagadas; peso do aparelho vence em caso de conflito não sincronizado.
+// Exercícios que a pessoa tirou do próprio plano: saem de day.items e ficam em day.hidden
+// (voltam na posição original). Chave: "Rótulo do dia|chave do exercício", por ciclo.
+export function applyHidden(state) {
+  const H = state.settings.hiddenEx || {};
+  for (const c of state.plan.cycles) {
+    const set = new Set(H[c.id] || []);
+    for (const d of c.days) {
+      const all = [...d.items, ...(d.hidden || [])];
+      all.forEach((it, i) => { if (it._i == null) it._i = i; });
+      all.sort((a, b) => a._i - b._i);
+      d.items = all.filter(it => !set.has(`${d.label}|${it.key}`));
+      d.hidden = all.filter(it => set.has(`${d.label}|${it.key}`));
+    }
+  }
+}
+
 export function mergeImport(state, wb) {
   state.plan.cycles = wb.cycles;
+  applyHidden(state);
   const local = new Map(state.sessions.map(s => [s.id, s]));
   const out = new Map();
   for (const s of wb.sessions) out.set(s.id, s);

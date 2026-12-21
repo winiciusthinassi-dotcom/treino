@@ -1,7 +1,7 @@
 // Funciona sem internet e abre na hora: o app sai do que está guardado no aparelho e
 // a versão nova é baixada em segundo plano (vale a partir da próxima abertura).
 // Imagens são guardadas na primeira vez que aparecem.
-const VERSION = 'treino-v15';
+const VERSION = 'treino-v16';
 const IMG = 'treino-img-v2';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'js/app.js', 'js/catalog.js', 'js/logic.js', 'js/parse.js',
   'js/store.js', 'js/sync.js', 'icons/icon-180.png', 'icons/icon-192.png'];
