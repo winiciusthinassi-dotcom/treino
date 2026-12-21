@@ -60,10 +60,26 @@ export function currentCycle(state, today = todayISO()) {
   return started.length ? started[started.length - 1] : cs[0];
 }
 
+// Ajuste de semana (‹ ›) é por ciclo: o de um ciclo não vale para o seguinte.
+// O valor antigo (weekOffset, global) pertence ao ciclo do último treino registrado.
+export function weekOffsetFor(state, cycle) {
+  const st = state.settings;
+  if (!st.weekOffsets) {
+    const last = [...state.sessions].filter(s => s.cycleId).sort((a, b) => (a.date < b.date ? -1 : 1)).pop();
+    st.weekOffsets = st.weekOffset && last ? { [last.cycleId]: st.weekOffset } : {};
+    st.weekOffset = 0;
+  }
+  return cycle ? st.weekOffsets[cycle.id] || 0 : 0;
+}
+export function addWeekOffset(state, cycle, n) {
+  weekOffsetFor(state, cycle);
+  state.settings.weekOffsets[cycle.id] = (state.settings.weekOffsets[cycle.id] || 0) + n;
+}
+
 export function cycleWeek(state, cycle, today = todayISO()) {
   if (!cycle) return 1;
   // semanas de segunda a domingo, contadas a partir da semana em que o ciclo começa
-  const w = Math.floor(daysBetween(mondayOf(cycle.start), today) / 7) + 1 + (state.settings.weekOffset || 0);
+  const w = Math.floor(daysBetween(mondayOf(cycle.start), today) / 7) + 1 + weekOffsetFor(state, cycle);
   return Math.max(1, w);
 }
 
@@ -75,7 +91,7 @@ export function alignWeekOffset(state, cycle, today = todayISO()) {
   if (!ws.length) return false;
   const want = Math.max(...ws), cur = cycleWeek(state, cycle, today);
   if (want === cur) return false;
-  state.settings.weekOffset = (state.settings.weekOffset || 0) + want - cur;
+  addWeekOffset(state, cycle, want - cur);
   return true;
 }
 

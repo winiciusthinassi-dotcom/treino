@@ -31,7 +31,7 @@ function sessionRows(s) {
   const vol = s.sets.reduce((a, x) => a + (x.load || 0) * (x.reps || 0), 0);
   const painVals = Object.values(s.pain || {});
   const treino = [s.id, brDate(s.date), s.dayLabel, s.week || '', s.start ? fmtClock(s.start) : '', s.start ? fmtClock(s.end) : '', dur, s.sets.length, Math.round(vol),
-    painVals.length ? Math.max(...painVals) : '', s.note || '', s.cycleId, s.dayId, s.start || '', s.end || '', JSON.stringify(s.pain || {})];
+    painVals.length ? Math.max(...painVals) : '', [s.note, s.cardio ? `Cardio ${s.cardio.min} min (${s.cardio.type})` : ''].filter(Boolean).join(' · '), s.cycleId, s.dayId, s.start || '', s.end || '', JSON.stringify(s.pain || {})];
   const series = s.sets.map((x, n) => [s.id, brDate(s.date), s.dayLabel, x.name, x.key, x.plannedKey || x.key, x.i, x.load ?? '', x.reps ?? '',
     x.secs ?? '', x.effort != null ? EFFORTS[x.effort].label : '', fmtClock(x.ts), x.ts || '']);
   return { treino, series };

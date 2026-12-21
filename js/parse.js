@@ -157,8 +157,11 @@ export function parseCycleTab(name, rows, cycleId, fallbackStart) {
     let kind = reps.kind;
     if (kind !== 'time' && (bw || key === 'abd_infra')) kind = 'bw';
     if (key === 'prancha') kind = 'time';
+    // Ordem "6A"/"6B": exercícios do mesmo bi-set (uma série de cada, descanso só depois do par)
+    const ordRaw = cOrd >= 0 ? String(row[cOrd] || '').trim() : '';
+    const gm = ordRaw.match(/^(\d+)\s*([a-z])$/i);
     day.items.push({
-      key, name: exName, sets: parseInt(row[cSer], 10) || 3, repMin: reps.min, repMax: reps.max, repText: String(row[cReps] || ''),
+      key, name: exName, group: gm ? gm[1] : null, ord: ordRaw, sets: parseInt(row[cSer], 10) || 3, repMin: reps.min, repMax: reps.max, repText: String(row[cReps] || ''),
       restMin: rest.min, restMax: rest.max, restText: String(row[cRest] || ''), rpe: String(row[cRpe] || ''),
       initLoad: /\d/.test(initRaw) ? parseNum(initRaw) : null, initText: initRaw, note: cObs >= 0 ? String(row[cObs] || '') : '',
       kind,
@@ -206,6 +209,9 @@ export function parseAppTabs(treinos, series) {
       start: +g(row, ht, 'inicio_ts') || null, end: +g(row, ht, 'fim_ts') || null, imported: false, sets: [],
       pain: safeJson(g(row, ht, 'dor_json')) || {}, note: g(row, ht, 'notas') || '',
     });
+    // "Cardio 15 min (Esteira)" gravado nas notas volta como campo próprio
+    const s = sessions.get(id), cm = s.note.match(/(?:^| · )Cardio (\d+) min \(([^)]*)\)/);
+    if (cm) { s.cardio = { min: +cm[1], type: cm[2] }; s.note = s.note.replace(cm[0], '').replace(/^ · /, ''); }
   }
   const hs = H(series);
   const effortMap = { facil: 0, ok: 1, dificil: 2, falha: 3 };

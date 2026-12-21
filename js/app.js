@@ -142,7 +142,40 @@ const fixedFor = (cycleId) => ((S.fixedSwaps || (S.fixedSwaps = {}))[cycleId] ||
 const isoAdd = (iso, n) => new Date(new Date(iso + 'T12:00:00').getTime() + n * 86400000).toISOString().slice(0, 10);
 const shortLabel = (label) => label.replace(/^(Upper|Lower) /, (m) => m[0]).replace(/^Pontos Fracos$/i, 'PF');
 const loadTxt = (s, kind, item) => kind === 'time' ? `${s.secs}s` : kind === 'bw' ? 'corpo' : (s.load != null ? `${L.fmtKg(s.load)} kg` : '—');
-const estMin = (day) => Math.round(day.items.reduce((a, it) => a + it.sets * (40 + (it.restMin + it.restMax) / 2), 0) / 60);
+// bi-set: o descanso só conta depois do último exercício do par
+const estMin = (day) => Math.round(day.items.reduce((a, it, i) => {
+  const restAfter = it.group && day.items[i + 1]?.group === it.group ? 0 : (it.restMin + it.restMax) / 2;
+  return a + it.sets * (40 + restAfter);
+}, 0) / 60);
+// índices dos exercícios do mesmo bi-set (null se não for bi-set)
+const groupOf = (day, idx) => {
+  const g = day.items[idx]?.group;
+  if (!g) return null;
+  const m = day.items.map((it, i) => (it.group === g ? i : -1)).filter(i => i >= 0);
+  return m.length > 1 ? m : null;
+};
+
+// ---------- cardio: fixo ou quando o treino for mais curto que a média da pessoa
+const cardioCfg = () => ({ mode: 'spare', fixedMin: 15, type: 'Esteira inclinada', ...(S.settings.cardio || {}) });
+const durMin = (s) => (s.start && s.end ? (s.end - s.start) / 60000 : null);
+function avgWorkoutMin(label) {
+  const ds = S.sessions.filter(s => !s.imported && (!label || s.dayLabel === label)).map(durMin).filter(d => d && d >= 15 && d <= 150);
+  const last = ds.slice(-12);
+  return last.length >= 3 ? Math.round(last.reduce((a, b) => a + b, 0) / last.length) : null;
+}
+// minutes: duração prevista (início) ou já decorrida (fim do treino)
+function cardioSuggest(minutes, label) {
+  const c = cardioCfg();
+  if (c.mode === 'off') return null;
+  if (c.mode === 'fixed') return { min: c.fixedMin, type: c.type, why: 'cardio fixo' };
+  const avg = avgWorkoutMin();
+  if (!avg || minutes == null) return null;
+  const spare = avg - minutes;
+  if (spare < 8) return null;
+  return { min: Math.min(30, Math.max(10, Math.floor(spare / 5) * 5)), type: c.type, why: `treino ~${Math.round(spare)} min mais curto que a sua média (${avg} min)` };
+}
+
+const APP_VERSION = 'v10';
 
 // ---------------------------------------------------------------- RENDER
 function render() {
@@ -209,9 +242,10 @@ function renderHome() {
         <h2 style="font-size:24px;margin:4px 0 2px">${esc(d.label)}</h2>
         <div class="small muted">${d.items.length} exercícios · ~${estMin(d)} min${L.isLightWeek(cycle, week) ? ` · semana leve (${Math.round(L.weekPct(cycle, week) * 100)}%)` : ''}</div>
         ${sug.note ? `<div class="small muted" style="margin-top:6px">${esc(sug.note)}</div>` : ''}
+        ${(() => { const cs = cardioSuggest(avgWorkoutMin(d.label) ?? estMin(d), d.label); return cs ? `<div class="small" style="margin-top:6px">+ ${cs.min} min de cardio · <span class="muted">${esc(cs.why)}</span></div>` : ''; })()}
         <ul class="list" style="margin:10px 0 4px">${d.items.map(it => {
           const k = fx[it.key] || it.key, kind = kindFor(it, k), s = L.suggest(S, it, k, cycle, week);
-          return `<li style="padding:8px 0"><div class="main"><b style="font-size:14px">${esc(exInfo(k, it.name).name)}</b></div><div class="side small">${it.sets}× · ${esc(kind === 'bw' ? it.repText : loadTxt(s, kind, it))}</div></li>`;
+          return `<li style="padding:8px 0"><div class="main"><b style="font-size:14px">${it.group ? `<span class="tag">${esc(it.ord)}</span> ` : ''}${esc(exInfo(k, it.name).name)}</b></div><div class="side small">${it.sets}× · ${esc(kind === 'bw' ? it.repText : loadTxt(s, kind, it))}</div></li>`;
         }).join('')}</ul>
         <button class="btn primary big" data-act="start" data-v="${esc(d.id)}">Iniciar treino</button>${prefetchDay(d, cycle)}
       </div>`;
@@ -357,6 +391,7 @@ function renderWorkout() {
     after = `<div class="done-box"><div class="row gap">${ic('check')}<b>${esc(info.name)} concluído</b></div>
       ${info.knee && session.pain[key] == null ? `<div class="small muted" style="margin-top:10px">Dor no joelho (0–10)?</div><div class="painrow">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => `<button data-act="pain" data-v="${v}">${v}</button>`).join('')}</div>` : ''}
       ${session.pain[key] != null ? `<div class="small ${session.pain[key] > 3 ? 'danger' : 'muted'}" style="margin-top:8px">Dor: ${session.pain[key]}/10${session.pain[key] > 3 && key === 'hack' ? ' · regra do plano: na próxima, troque por Leg Press' : ''}</div>` : ''}
+      ${next == null ? cardioBox(session) : ''}
       ${next != null ? `<button class="btn primary big" data-act="goto" data-v="${next}">Próximo: ${esc(exInfo(itemKey(A, day, next), day.items[next].name).name)}</button>` : `<button class="btn primary big" data-act="finish">Finalizar treino</button>`}
       ${!A.extra?.[idx] ? `<button class="btn ghost wide" style="margin-top:8px" data-act="extra">${ic('plus', 'sm')} Série extra</button>` : ''}</div>`;
   }
@@ -369,6 +404,7 @@ function renderWorkout() {
       <div class="eyebrow">${pos} de ${A.order.length} · ${finished && !A.extra?.[idx] ? 'concluído' : `série ${n}${n > item.sets ? ' extra' : ` de ${item.sets}`}`}</div>
       <h2>${esc(info.name)}</h2>
       <div class="small muted">${esc(item.repText)}${kind === 'time' ? '' : ' reps'} · descanso ${esc(item.restText)}</div></div></div>
+    ${(() => { const m = groupOf(day, idx); if (!m) return ''; const nx = m[m.indexOf(idx) + 1]; return `<div class="note"><b>Bi-set ${esc(item.ord)}</b> · ${m.map(j => esc(exInfo(itemKey(A, day, j), day.items[j].name).name)).join(' + ')}. ${nx != null ? `Sem descanso: depois desta série, vá direto para ${esc(exInfo(itemKey(A, day, nx), day.items[nx].name).name)}.` : 'Depois desta série, descanse.'}</div>`; })()}
     ${swappedName ? `<div class="note">No lugar de ${esc(swappedName)}${isFixed ? ' (troca fixa)' : ''}</div>` : ''}
     ${item.note && !swappedName ? `<div class="note">${esc(item.note)}</div>` : ''}
     ${setup ? `<div class="note">Ajuste: ${esc(setup)}</div>` : ''}
@@ -452,7 +488,7 @@ function renderPlan() {
   const sug = L.suggestDay(S, cycle, week);
   const weekSess = L.sessionsInWeek(S, cycle, week).filter(s => s.end || s.imported);
   // fim real do ciclo, contando o ajuste de semana (semanas puladas empurram o fim)
-  const end = cycle.start ? L.fmtDateBR(isoAdd(L.mondayOf(cycle.start), (cycle.weeks - (S.settings.weekOffset || 0)) * 7 - 1)) : '';
+  const end = cycle.start ? L.fmtDateBR(isoAdd(L.mondayOf(cycle.start), (cycle.weeks - L.weekOffsetFor(S, cycle)) * 7 - 1)) : '';
   let html = `<div><div class="eyebrow">${esc(cycle.name)}${cycle.start ? ` · ${L.fmtDateBR(cycle.start)} a ${end}` : ''} · semana ${week} de ${cycle.weeks}</div><h1>Plano</h1></div>`;
   if (L.isLightWeek(cycle, week)) html += `<div class="small muted">Semana leve: ${Math.round(L.weekPct(cycle, week) * 100)}% da carga, sobrando reps.</div>`;
   for (const d of cycle.days) {
@@ -463,7 +499,7 @@ function renderPlan() {
       <ul class="list">${d.items.map(it => {
         const k = fx[it.key] || it.key, s = L.suggest(S, it, k, cycle, week), kind = kindFor(it, k);
         return `<li class="tap" data-act="ex-info" data-v="${esc(k)}">${exImg(k, 'thumb')}<div class="main"><b>${esc(exInfo(k, it.name).name)}</b>
-          <small>${it.sets} × ${esc(it.repText)}${kind === 'time' ? '' : ' reps'} · descanso ${esc(it.restText)}</small>
+          <small>${it.group ? `Bi-set ${esc(it.ord)} · ` : ''}${it.sets} × ${esc(it.repText)}${kind === 'time' ? '' : ' reps'} · descanso ${esc(it.restText)}</small>
           ${fx[it.key] ? `<small>Troca fixa no lugar de ${esc(exInfo(it.key, it.name).name)} · <button class="link xs" data-act="unfix-swap" data-v="${esc(it.key)}">desfazer</button></small>` : ''}
           ${it.note ? `<small>${esc(it.note)}</small>` : ''}</div>
           <div class="side">${esc(kind === 'bw' ? '—' : loadTxt(s, kind, it))}</div></li>`;
@@ -582,6 +618,25 @@ function lineChart(series, opts = {}) {
 }
 
 // ---------- AJUSTES
+function cardioCard() {
+  const c = cardioCfg(), avg = avgWorkoutMin();
+  const opt = (v, t) => `<option value="${v}"${c.mode === v ? ' selected' : ''}>${t}</option>`;
+  return `<div class="card"><h2>Cardio</h2>
+    <div class="xs muted" style="margin:4px 0 10px">${avg ? `Sua média de treino: ${avg} min.` : 'A média aparece depois de 3 treinos.'} No modo "quando sobrar tempo", o app sugere cardio nos treinos mais curtos que a média.</div>
+    <select id="cdMode">${opt('spare', 'Quando sobrar tempo')}${opt('fixed', 'Fixo em todo treino')}${opt('off', 'Desligado')}</select>
+    <div class="row gap" style="margin-top:8px"><label class="grow"><span class="xs muted">Minutos (fixo)</span><input id="cdMin" type="number" inputmode="numeric" value="${c.fixedMin}"></label>
+      <label class="grow"><span class="xs muted">Tipo</span><input id="cdType" value="${esc(c.type)}"></label></div>
+    <button class="btn wide" style="margin-top:10px" data-act="save-cardio">Salvar cardio</button></div>`;
+}
+
+// testes em casa: a sugestão vai direto para quem desenvolve (folha de compartilhar do iPhone)
+function feedbackCard() {
+  return `<div class="card"><h2>Sugestões e problemas</h2>
+    <div class="xs muted" style="margin:4px 0 10px">Achou algo estranho ou teve uma ideia? Escreva aqui e envie pelo WhatsApp ou e-mail.</div>
+    <textarea id="fbText" rows="3" placeholder="Ex.: na tela de descanso, queria ver o peso da próxima série"></textarea>
+    <button class="btn wide" style="margin-top:10px" data-act="send-feedback">Enviar sugestão</button></div>`;
+}
+
 function renderSettings() {
   const st = S.settings;
   const cycles = S.plan.cycles;
@@ -597,9 +652,11 @@ function renderSettings() {
       <label>Token<div class="row gap"><input id="sTok" value="${esc(st.token)}" placeholder="gere e cole no Apps Script"><button class="btn" data-act="gen-token">Gerar</button><button class="btn" data-act="copy-token">Copiar</button></div></label>
       <button class="btn primary" data-act="save-sync">Salvar</button></details>
   </div>
+  ${cardioCard()}
+  ${feedbackCard()}
   ${cycles.length ? `<div class="card"><h2>Ciclo</h2>
     <select data-act="cycle-sel" style="margin-top:10px">${[{ id: '', name: 'Automático (pela data)' }, ...cycles].map(c => `<option value="${c.id}" ${(st.cycleId || '') === c.id ? 'selected' : ''}>${esc(c.name)}${c.start ? ' · início ' + L.fmtDateBR(c.start) : ''}</option>`).join('')}</select>
-    <div class="xs muted" style="margin-top:8px">Semana atual: ${L.cycleWeek(S, cycle)} (ajuste ${st.weekOffset > 0 ? '+' : ''}${st.weekOffset || 0}). O app alinha a semana com os treinos já feitos.</div></div>` : ''}
+    <div class="xs muted" style="margin-top:8px">Semana atual: ${L.cycleWeek(S, cycle)} (ajuste ${L.weekOffsetFor(S, cycle) > 0 ? '+' : ''}${L.weekOffsetFor(S, cycle)}). O app alinha a semana com os treinos já feitos.</div></div>` : ''}
   ${keys.length ? `<div class="card"><h2>Exercícios</h2><div class="xs muted" style="margin-top:4px">Incremento de carga, ajuste do aparelho e vídeo.</div>
     <ul class="list" style="margin-top:6px">${keys.map(k => `<li class="tap" data-act="ex-info" data-v="${esc(k)}">${exImg(k, 'thumb')}<div class="main"><b style="font-size:14px">${esc(exInfo(k).name)}</b><small>+${L.fmtKg(L.incFor(S, k))} kg por vez</small></div>${ic('chevR', 'sm dim')}</li>`).join('')}</ul></div>` : ''}
   <div class="card"><h2>Dados</h2><div class="row gap wrap" style="margin-top:10px"><button class="btn" data-act="export">Exportar cópia</button><label class="btn" style="margin:0">Importar cópia<input type="file" accept="application/json" id="impFile" hidden></label><button class="btn danger" data-act="reset">Apagar tudo</button></div></div>
@@ -771,11 +828,30 @@ function logSet(effort) {
   }
   if (effort === 3 && n < item.sets) A.alert = A.alert || { idx, text: 'Falha antes da última série: o plano pede evitar a falha precoce. Considere reduzir a carga.', reduceTo: kind === 'load' ? L.reduce5(set.load, L.incFor(S, key)) : null };
   if (n >= item.sets) { A.finished[idx] = true; A.extra[idx] = false; }
+  const mem = groupOf(day, idx);
+  if (mem) {
+    const later = mem.slice(mem.indexOf(idx) + 1).find(m => !A.finished[m] && setsFor(session, m).length < n);
+    if (later != null) {
+      A.cur = later; A.rest = null; A.restMin = false; A.eff = null;
+      persist(); render(); window.scrollTo(0, 0); return;
+    }
+    const first = mem.find(m => !A.finished[m]);
+    if (first != null) A.cur = first;
+  }
   const remaining = A.order.some(i => !A.finished[i]);
   A.rest = remaining || !A.finished[idx] ? { start: Date.now(), min: rmin, max: rmax } : null;
   A.restMin = false; A.eff = null;
   persist();
   render();
+}
+
+function cardioBox(session) {
+  if (session.cardio) return `<div class="card outline" style="margin-top:12px"><div class="row gap">${ic('check', 'sm')}<span>Cardio: <b>${session.cardio.min} min</b> · ${esc(session.cardio.type)}</span><button class="link xs" data-act="cardio-undo" style="margin-left:auto">desfazer</button></div></div>`;
+  const cs = cardioSuggest(session.start ? (Date.now() - session.start) / 60000 : null);
+  if (!cs) return '';
+  return `<div class="card outline" style="margin-top:12px"><div class="eyebrow">Cardio sugerido</div>
+    <div style="font-weight:500;margin-top:2px">${cs.min} min · ${esc(cs.type)}</div><div class="xs muted">${esc(cs.why)}</div>
+    <div class="row gap" style="margin-top:10px"><button class="btn small" data-act="cardio-done" data-v="${cs.min}">Fiz ${cs.min} min</button><button class="btn small ghost" data-act="cardio-other">Outro tempo</button></div></div>`;
 }
 
 function goto(i) {
@@ -865,7 +941,7 @@ document.addEventListener('click', async (ev) => {
     case 'rest-min': c.A.restMin = true; persist(); render(); window.scrollTo(0, 0); break;
     case 'rest-max': readInputs(); c.A.restMin = false; persist(); render(); break;
     case 'close-modal': closeModal(); break;
-    case 'week': S.settings.weekOffset = (S.settings.weekOffset || 0) + Number(v); persist(); render(); break;
+    case 'week': L.addWeekOffset(S, L.currentCycle(S), Number(v)); persist(); render(); break;
     case 'start': if (S.active) { toast('Já existe um treino em andamento'); break; } startWorkout(v); break;
     case 'resume': view = 'workout'; requestWake(); unlockAudio(); render(); break;
     case 'minimize': readInputs(); persist(); view = 'tabs'; tab = 'hoje'; render(); break;
@@ -948,6 +1024,22 @@ document.addEventListener('click', async (ev) => {
     }
     case 'pain': { const key = itemKey(c.A, c.day, c.A.cur); c.session.pain[key] = Number(v); persist(); render(); break; }
     case 'rest-add': c.A.rest.max += 30; c.A.rest.min = Math.min(c.A.rest.min + 30, c.A.rest.max); c.A.rest.b2 = false; persist(); render(); break;
+    case 'cardio-done': c.session.cardio = { min: Number(v), type: cardioCfg().type }; persist(); render(); break;
+    case 'cardio-other': { const m = parseInt(prompt('Quantos minutos de cardio?', '15'), 10); if (m > 0) { c.session.cardio = { min: m, type: cardioCfg().type }; persist(); render(); } break; }
+    case 'cardio-undo': delete c.session.cardio; persist(); render(); break;
+    case 'save-cardio': {
+      S.settings.cardio = { mode: document.getElementById('cdMode').value, fixedMin: parseInt(document.getElementById('cdMin').value, 10) || 15, type: document.getElementById('cdType').value.trim() || 'Esteira inclinada' };
+      persist(); toast('Cardio salvo'); render(); break;
+    }
+    case 'send-feedback': {
+      const t = document.getElementById('fbText').value.trim();
+      if (!t) { toast('Escreva a sugestão primeiro'); break; }
+      const where = S.active ? 'durante o treino' : tab;
+      const text = `Sugestão para o app de treino (${APP_VERSION}, ${where}, ${L.fmtDateBR(L.todayISO())}):\n${t}`;
+      (navigator.share ? navigator.share({ text }) : navigator.clipboard.writeText(text).then(() => toast('Copiado: cole no WhatsApp')))
+        .then(() => { document.getElementById('fbText').value = ''; }).catch(() => {});
+      break;
+    }
     case 'rest-skip': c.A.rest = null; c.A.restMin = false; persist(); render(); break;
     case 'reduce': { const inp = c.A.inputs[c.A.cur]; inp.load = c.A.alert.reduceTo; c.A.alert = null; persist(); render(); break; }
     case 'dismiss-alert': c.A.alert = null; persist(); render(); break;
@@ -998,7 +1090,7 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.id === 'histSel') { histKey = t.value; render(); }
-  if (t.dataset.act === 'cycle-sel') { S.settings.cycleId = t.value || null; S.settings.weekOffset = 0; persist(); render(); }
+  if (t.dataset.act === 'cycle-sel') { S.settings.cycleId = t.value || null; persist(); render(); }
   if (t.matches('.entry input[data-f]')) { readInputs(); persist(); }
   if (t.id === 'mDay' || t.id === 'mDate') {
     // refaz a lista do treino escolhido; mantém o que já foi digitado se o treino não mudou
