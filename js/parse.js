@@ -110,6 +110,16 @@ function parseRules(textRows) {
   // texto das regras numeradas, para exibir no app
   rules.text = textRows.map(r => (r || []).filter(Boolean).join(' ').trim()).filter(t => /^\d+\./.test(t));
   rules.weekPct = weekPct;
+  // "Cardio: fixo, 15 min (seg, qua, sex)" | "Cardio: quando sobrar tempo" | "Cardio: desligado" -> padrão da pessoa
+  const cm = text.match(/cardio:\s*(fixo|quando sobrar tempo|desligado)([^\n]*)/i);
+  if (cm) {
+    const rest = cm[2];
+    const days = (rest.match(/\b(seg|ter|qua|qui|sex|s[aá]b|dom)\b/gi) || []).map(d => WEEKDAYS[norm(d).slice(0, 3)]);
+    const mins = rest.match(/(\d+)\s*min/);
+    const type = rest.match(/tipo:\s*([^.;\n]+)/i);
+    rules.cardio = { mode: { fixo: 'fixed', 'quando sobrar tempo': 'spare', desligado: 'off' }[norm(cm[1])],
+      fixedMin: mins ? +mins[1] : 15, days: days.length ? days : null, type: type ? type[1].trim() : 'Esteira inclinada' };
+  }
   return rules;
 }
 
@@ -132,7 +142,7 @@ export function parseCycleTab(name, rows, cycleId, fallbackStart) {
   const cycle = {
     id: cycleId, name, start, weeks: rules.weeks || weekCols.length || 4,
     weekPct: rules.weekPct, weightMin: rules.weightMin ?? null, weightMax: rules.weightMax ?? null,
-    protMin: rules.protMin ?? null, protMax: rules.protMax ?? null, lightRir: rules.lightRir, rules: rules.text,
+    protMin: rules.protMin ?? null, protMax: rules.protMax ?? null, lightRir: rules.lightRir, rules: rules.text, cardio: rules.cardio || null,
     days: [],
   };
   const byDay = new Map();

@@ -140,7 +140,11 @@ const setsFor = (session, idx) => session.sets.filter(s => s.itemIdx === idx);
 const kindFor = (item, key) => (key === item.key ? item.kind : (CATALOG[key]?.kind || 'load'));
 const fixedFor = (cycleId) => ((S.fixedSwaps || (S.fixedSwaps = {}))[cycleId] || (S.fixedSwaps[cycleId] = {}));
 const isoAdd = (iso, n) => new Date(new Date(iso + 'T12:00:00').getTime() + n * 86400000).toISOString().slice(0, 10);
-const shortLabel = (label) => label.replace(/^(Upper|Lower) /, (m) => m[0]).replace(/^Pontos Fracos$/i, 'PF');
+const shortLabel = (label) => {
+  const s = label.replace(/^(Upper|Lower) /, (m) => m[0]).replace(/^Pontos Fracos$/i, 'PF');
+  // outros nomes ("Glúteo + Core") viram iniciais: GC
+  return s.length <= 3 ? s : s.split(/\s+/).filter(w => /[a-zà-ú0-9]/i.test(w)).map(w => w[0]).join('').toUpperCase().slice(0, 3);
+};
 const loadTxt = (s, kind, item) => kind === 'time' ? `${s.secs}s` : kind === 'bw' ? 'corpo' : (s.load != null ? `${L.fmtKg(s.load)} kg` : '—');
 // bi-set: o descanso só conta depois do último exercício do par
 const estMin = (day) => Math.round(day.items.reduce((a, it, i) => {
@@ -156,7 +160,8 @@ const groupOf = (day, idx) => {
 };
 
 // ---------- cardio: fixo ou quando o treino for mais curto que a média da pessoa
-const cardioCfg = () => ({ mode: 'spare', fixedMin: 15, type: 'Esteira inclinada', ...(S.settings.cardio || {}) });
+// padrão vem do plano da pessoa (linha "Cardio:" nas regras); o que ela salvar em Ajustes vale por cima
+const cardioCfg = () => ({ mode: 'spare', fixedMin: 15, type: 'Esteira inclinada', days: null, ...(L.currentCycle(S)?.cardio || {}), ...(S.settings.cardio || {}) });
 const durMin = (s) => (s.start && s.end ? (s.end - s.start) / 60000 : null);
 function avgWorkoutMin(label) {
   const ds = S.sessions.filter(s => !s.imported && (!label || s.dayLabel === label)).map(durMin).filter(d => d && d >= 15 && d <= 150);
@@ -167,7 +172,10 @@ function avgWorkoutMin(label) {
 function cardioSuggest(minutes, label) {
   const c = cardioCfg();
   if (c.mode === 'off') return null;
-  if (c.mode === 'fixed') return { min: c.fixedMin, type: c.type, why: 'cardio fixo' };
+  if (c.mode === 'fixed') {
+    if (c.days && !c.days.includes(new Date().getDay())) return null;
+    return { min: c.fixedMin, type: c.type, why: c.days ? 'cardio fixo de hoje' : 'cardio fixo' };
+  }
   const avg = avgWorkoutMin();
   if (!avg || minutes == null) return null;
   const spare = avg - minutes;
@@ -175,7 +183,7 @@ function cardioSuggest(minutes, label) {
   return { min: Math.min(30, Math.max(10, Math.floor(spare / 5) * 5)), type: c.type, why: `treino ~${Math.round(spare)} min mais curto que a sua média (${avg} min)` };
 }
 
-const APP_VERSION = 'v10';
+const APP_VERSION = 'v11';
 
 // ---------------------------------------------------------------- RENDER
 function render() {
@@ -240,7 +248,7 @@ function renderHome() {
       html += `<div class="card hero">
         <div class="eyebrow">${esc(sug.reason)}</div>
         <h2 style="font-size:24px;margin:4px 0 2px">${esc(d.label)}</h2>
-        <div class="small muted">${d.items.length} exercícios · ~${estMin(d)} min${L.isLightWeek(cycle, week) ? ` · semana leve (${Math.round(L.weekPct(cycle, week) * 100)}%)` : ''}</div>
+        <div class="small muted">${d.items.length} exercícios · ~${estMin(d)} min${L.isLightWeek(cycle, week) ? (L.weekPct(cycle, week) >= 1 ? ' · semana de adaptação' : ` · semana leve (${Math.round(L.weekPct(cycle, week) * 100)}%)`) : ''}</div>
         ${sug.note ? `<div class="small muted" style="margin-top:6px">${esc(sug.note)}</div>` : ''}
         ${(() => { const cs = cardioSuggest(avgWorkoutMin(d.label) ?? estMin(d), d.label); return cs ? `<div class="small" style="margin-top:6px">+ ${cs.min} min de cardio · <span class="muted">${esc(cs.why)}</span></div>` : ''; })()}
         <ul class="list" style="margin:10px 0 4px">${d.items.map(it => {
@@ -622,7 +630,7 @@ function cardioCard() {
   const c = cardioCfg(), avg = avgWorkoutMin();
   const opt = (v, t) => `<option value="${v}"${c.mode === v ? ' selected' : ''}>${t}</option>`;
   return `<div class="card"><h2>Cardio</h2>
-    <div class="xs muted" style="margin:4px 0 10px">${avg ? `Sua média de treino: ${avg} min.` : 'A média aparece depois de 3 treinos.'} No modo "quando sobrar tempo", o app sugere cardio nos treinos mais curtos que a média.</div>
+    <div class="xs muted" style="margin:4px 0 10px">${c.days ? `Dias: ${c.days.map(d => L.WD_SHORT[d].toLowerCase()).join(', ')}. ` : ''}${avg ? `Sua média de treino: ${avg} min.` : 'A média aparece depois de 3 treinos.'} No modo "quando sobrar tempo", o app sugere cardio nos treinos mais curtos que a média.</div>
     <select id="cdMode">${opt('spare', 'Quando sobrar tempo')}${opt('fixed', 'Fixo em todo treino')}${opt('off', 'Desligado')}</select>
     <div class="row gap" style="margin-top:8px"><label class="grow"><span class="xs muted">Minutos (fixo)</span><input id="cdMin" type="number" inputmode="numeric" value="${c.fixedMin}"></label>
       <label class="grow"><span class="xs muted">Tipo</span><input id="cdType" value="${esc(c.type)}"></label></div>
@@ -1028,7 +1036,8 @@ document.addEventListener('click', async (ev) => {
     case 'cardio-other': { const m = parseInt(prompt('Quantos minutos de cardio?', '15'), 10); if (m > 0) { c.session.cardio = { min: m, type: cardioCfg().type }; persist(); render(); } break; }
     case 'cardio-undo': delete c.session.cardio; persist(); render(); break;
     case 'save-cardio': {
-      S.settings.cardio = { mode: document.getElementById('cdMode').value, fixedMin: parseInt(document.getElementById('cdMin').value, 10) || 15, type: document.getElementById('cdType').value.trim() || 'Esteira inclinada' };
+      const planC = L.currentCycle(S)?.cardio, mode = document.getElementById('cdMode').value;
+      S.settings.cardio = { mode, days: mode === 'fixed' && planC?.mode === 'fixed' ? planC.days : null, fixedMin: parseInt(document.getElementById('cdMin').value, 10) || 15, type: document.getElementById('cdType').value.trim() || 'Esteira inclinada' };
       persist(); toast('Cardio salvo'); render(); break;
     }
     case 'send-feedback': {

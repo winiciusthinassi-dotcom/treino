@@ -15,6 +15,16 @@
  */
 const TOKEN = 'COLE_AQUI_O_TOKEN_DO_APP';
 
+// Opcional: um script só para várias pessoas (testes em casa). Cada token abre a planilha de uma pessoa:
+// { 'token-da-pessoa': 'ID da planilha (o trecho entre /d/ e /edit no endereço)' }
+// Nesse modo o script pode ficar solto (script.google.com > Novo projeto), fora de qualquer planilha.
+const USERS = {};
+
+function book_(t) {
+  if (Object.prototype.hasOwnProperty.call(USERS, t)) return SpreadsheetApp.openById(USERS[t]);
+  return SpreadsheetApp.getActiveSpreadsheet();
+}
+
 const TREINOS_HEADER = ['id', 'data', 'treino', 'semana', 'inicio', 'fim', 'duracao_min', 'series', 'volume_kg',
   'dor_joelho_max', 'notas', 'ciclo_id', 'treino_id', 'inicio_ts', 'fim_ts', 'dor_json'];
 const SERIES_HEADER = ['id_treino', 'data', 'treino', 'exercicio', 'chave', 'chave_planejada', 'serie', 'carga_kg', 'reps',
@@ -25,13 +35,14 @@ function json_(obj) {
 }
 
 function okToken_(t) {
+  if (t && Object.prototype.hasOwnProperty.call(USERS, t)) return true;
   return TOKEN && TOKEN !== 'COLE_AQUI_O_TOKEN_DO_APP' && t === TOKEN;
 }
 
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (!okToken_(p.token)) return json_({ ok: false, error: 'token' });
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = book_(p.token);
   const tabs = {};
   ss.getSheets().forEach(function (s) { tabs[s.getName()] = s.getDataRange().getDisplayValues(); });
   return json_({ ok: true, tabs: tabs });
@@ -44,7 +55,7 @@ function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = book_(body.token);
     const sessions = body.sessions || [];
     if (sessions.length) {
       upsertById_(sheet_(ss, 'App_Treinos', TREINOS_HEADER), sessions.map(function (s) { return s.treino; }));

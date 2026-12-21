@@ -306,11 +306,12 @@ export function sessionsInWeek(state, cycle, week) {
 
 // Tipo do treino, para alternar membros superiores e inferiores
 export function dayType(day) {
-  if (/lower|inferior|perna/i.test(day.label)) return 'L';
+  if (/lower|inferior|perna|gl[uú]teo/i.test(day.label)) return 'L';
   return 'U'; // Upper e Pontos fracos (peito, ombro, braços)
 }
 const isWeak = (d) => /ponto|fraco/i.test(d.label);
 const isLowerB = (d) => /lower b/i.test(d.label);
+const isUpper = (d) => dayType(d) === 'U';
 const wIdx = (wd) => (wd + 6) % 7; // seg=0 ... dom=6
 
 // Treino sugerido para hoje: segue a SEQUÊNCIA da semana, não o dia fixo.
@@ -329,6 +330,15 @@ export function suggestDay(state, cycle, week, today = todayISO()) {
   const todays = days.find(d => d.weekday === wd) || null;
   const out = { day: null, reason: '', note: '', pending, done, days, dropped: [] };
 
+  // ciclo ainda não começou: mostra o primeiro treino, sem cobrar atraso
+  if (today < cycle.start) {
+    const st = new Date(cycle.start + 'T12:00:00');
+    out.day = days[0];
+    out.preStart = true;
+    out.reason = `Seu ciclo começa ${WD_SHORT[st.getDay()].toLowerCase()}, ${cycle.start.slice(8, 10)}/${cycle.start.slice(5, 7)}. Primeiro treino:`;
+    return out;
+  }
+
   const trainedToday = state.sessions.some(s => s.date === today && s.end && !s.imported);
   if (trainedToday) {
     out.reason = 'Treino de hoje já feito ✓';
@@ -342,7 +352,7 @@ export function suggestDay(state, cycle, week, today = todayISO()) {
   let kept = [...pending];
   while (kept.length > slots) {
     const weak = kept.find(isWeak);
-    const victim = weak || [...kept].reverse().find(d => !isLowerB(d));
+    const victim = weak || [...kept].reverse().find(d => isUpper(d) && !isLowerB(d)) || [...kept].reverse().find(d => !isLowerB(d));
     if (!victim) break;
     kept = kept.filter(d => d !== victim);
     out.dropped.push(victim);
@@ -373,7 +383,7 @@ export function suggestDay(state, cycle, week, today = todayISO()) {
   else if (pick.weekday != null && wIdx(pick.weekday) < ti) out.reason = `O de ${dname(pick)} ficou para trás: a sequência anda um dia`;
   else out.reason = `Próximo da sequência (você está adiantado)`;
   if (isRestDay) out.reason += ' · hoje era descanso, mas dá para recuperar o atraso';
-  if (out.dropped.length) out.note = `Semana apertada: ${out.dropped.map(d => d.label).join(', ')} sai desta semana (regra: nunca cortar o Lower B).`;
+  if (out.dropped.length) out.note = `Semana apertada: ${out.dropped.map(d => d.label).join(', ')} sai desta semana (treino de perna não sai).`;
   return out;
 }
 
