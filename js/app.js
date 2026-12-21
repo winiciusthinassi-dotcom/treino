@@ -195,7 +195,7 @@ function cardioSuggest(minutes, label) {
   return { min: Math.min(30, Math.max(10, Math.floor(spare / 5) * 5)), type: c.type, why: `treino ~${Math.round(spare)} min mais curto que a sua média (${avg} min)` };
 }
 
-const APP_VERSION = 'v16';
+const APP_VERSION = 'v17';
 
 // ---------------------------------------------------------------- RENDER
 function render() {
@@ -678,6 +678,60 @@ function trainDaysCard() {
     <div class="row gap" style="margin-top:10px"><button class="btn grow" data-act="save-days"${tdDraft ? '' : ' disabled'}>Salvar dias</button>${saved ? '<button class="btn ghost" data-act="reset-days">Usar os da planilha</button>' : ''}</div></div>`;
 }
 
+// Lembrete de treino pela agenda do celular (funciona com o app fechado e sem servidor de push).
+// Um evento semanal por dia de treino, com alarme, até o fim do ciclo.
+const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+function reminderPlan() {
+  const cycle = L.currentCycle(S);
+  if (!cycle) return null;
+  const r = { time: '18:00', before: 15, ...(S.settings.reminder || {}) };
+  const days = L.scheduledDays(S, cycle).filter(d => d.weekday != null);
+  const end = isoAdd(cycle.start, cycle.weeks * 7 - 1);
+  const from = L.todayISO() > cycle.start ? L.todayISO() : cycle.start;
+  const first = (wd) => { for (let i = 0; i < 7; i++) { const d = isoAdd(from, i); if (new Date(d + 'T12:00:00').getDay() === wd) return d; } };
+  return { cycle, r, days, end, first };
+}
+function icsText() {
+  const p = reminderPlan();
+  const e = (s) => String(s).replace(/\\/g, '\\\\').replace(/[,;]/g, (m) => '\\' + m).replace(/\n/g, '\\n');
+  const hm = p.r.time.replace(':', '') + '00';
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+  const ev = p.days.map(d => {
+    const start = p.first(d.weekday);
+    if (!start || start > p.end) return '';
+    const endT = String(Math.min(23, +p.r.time.slice(0, 2) + 1)).padStart(2, '0') + p.r.time.slice(3, 5) + '00';
+    return ['BEGIN:VEVENT', `UID:treino-${p.cycle.id}-${d.weekday}@treino-app`, `DTSTAMP:${stamp}`,
+      `DTSTART:${start.replace(/-/g, '')}T${hm}`, `DTEND:${start.replace(/-/g, '')}T${endT}`,
+      `RRULE:FREQ=WEEKLY;BYDAY=${BYDAY[d.weekday]};UNTIL=${p.end.replace(/-/g, '')}T235959`,
+      `SUMMARY:${e('Treino: ' + d.label)}`, `DESCRIPTION:${e(d.items.length + ' exercícios. Abra o app Treino.')}`,
+      `URL:${location.origin + location.pathname}`,
+      'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${e('Treino: ' + d.label)}`, `TRIGGER:-PT${p.r.before}M`, 'END:VALARM', 'END:VEVENT'].join('\r\n');
+  }).filter(Boolean);
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Treino//PT', 'CALSCALE:GREGORIAN', ...ev, 'END:VCALENDAR'].join('\r\n') + '\r\n';
+}
+function googleCalUrl() {
+  const p = reminderPlan();
+  const ds = p.days.map(d => p.first(d.weekday)).filter(Boolean).sort();
+  const hm = p.r.time.replace(':', '') + '00';
+  const endH = String(Math.min(23, +p.r.time.slice(0, 2) + 1)).padStart(2, '0') + p.r.time.slice(3, 5) + '00';
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: 'Treino',
+    dates: `${ds[0].replace(/-/g, '')}T${hm}/${ds[0].replace(/-/g, '')}T${endH}`,
+    recur: `RRULE:FREQ=WEEKLY;BYDAY=${[...new Set(p.days.map(d => BYDAY[d.weekday]))].join(',')};UNTIL=${p.end.replace(/-/g, '')}T235959`,
+    details: p.days.map(d => `${L.WD_SHORT[d.weekday]}: ${d.label}`).join('\n') + '\n\nAbra o app Treino.' });
+  return 'https://calendar.google.com/calendar/render?' + q.toString();
+}
+function reminderCard() {
+  const p = reminderPlan();
+  if (!p || !p.days.length) return '';
+  const opt = (v, t) => `<option value="${v}"${+p.r.before === v ? ' selected' : ''}>${t}</option>`;
+  return `<div class="card"><h2>Lembrete de treino</h2>
+    <div class="xs muted" style="margin:4px 0 10px">Cria lembretes na agenda do celular nos seus dias de treino (${p.days.map(d => L.WD_SHORT[d.weekday].toLowerCase()).join(', ')}) até o fim do ciclo, em ${L.fmtDateBR(p.end)}. Funciona com o app fechado. Mudou os dias ou o horário? Apague os antigos na agenda e crie de novo.</div>
+    <div class="row gap"><label class="grow"><span class="xs muted">Horário do treino</span><input id="rmTime" type="time" value="${esc(p.r.time)}"></label>
+      <label class="grow"><span class="xs muted">Avisar</span><select id="rmBefore">${opt(0, 'Na hora')}${opt(15, '15 min antes')}${opt(30, '30 min antes')}${opt(60, '1 h antes')}</select></label></div>
+    <button class="btn wide primary" style="margin-top:10px" data-act="rem-ics">Adicionar à agenda (iPhone)</button>
+    <button class="btn wide" style="margin-top:8px" data-act="rem-google">Adicionar ao Google Agenda (Android)</button></div>`;
+}
+
 // testes em casa: a sugestão vai direto para quem desenvolve (folha de compartilhar do iPhone)
 function feedbackCard() {
   return `<div class="card"><h2>Sugestões e problemas</h2>
@@ -702,6 +756,7 @@ function renderSettings() {
       <button class="btn primary" data-act="save-sync">Salvar</button></details>
   </div>
   ${trainDaysCard()}
+  ${reminderCard()}
   ${cardioCard()}
   ${feedbackCard()}
   ${cycles.length ? `<div class="card"><h2>Ciclo</h2>
@@ -1098,6 +1153,24 @@ document.addEventListener('click', async (ev) => {
     case 'cardio-done': c.session.cardio = { min: Number(v), type: t.dataset.t || cardioCfg().type }; persist(); render(); break;
     case 'cardio-other': { const m = parseInt(prompt('Quantos minutos de cardio?', '15'), 10); if (m > 0) { c.session.cardio = { min: m, type: t.dataset.t || cardioCfg().type }; persist(); render(); } break; }
     case 'cardio-undo': delete c.session.cardio; persist(); render(); break;
+    case 'rem-ics': case 'rem-google': {
+      S.settings.reminder = { time: document.getElementById('rmTime').value || '18:00', before: +document.getElementById('rmBefore').value };
+      persist();
+      if (act === 'rem-google') { window.open(googleCalUrl(), '_blank', 'noopener'); break; }
+      const blob = new Blob([icsText()], { type: 'text/calendar;charset=utf-8' });
+      const file = new File([blob], 'lembrete-treino.ics', { type: 'text/calendar' });
+      if (/iPhone|iPad/.test(navigator.userAgent)) {
+        // iPhone: o Safari abre o arquivo da agenda e mostra "Adicionar todos"; se não abrir, folha de compartilhar
+        const w = window.open('data:text/calendar;charset=utf-8,' + encodeURIComponent(icsText()), '_blank');
+        if (!w && navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: 'Lembrete de treino' }).catch(() => {});
+      } else {
+        const u = URL.createObjectURL(blob), link = document.createElement('a');
+        link.href = u; link.download = 'lembrete-treino.ics'; document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(u), 10000);
+      }
+      toast('Abra o arquivo e toque em Adicionar');
+      break;
+    }
     case 'td-toggle': {
       const cyc = L.currentCycle(S), w = +v;
       const base = tdDraft || L.trainDaysFor(S) || [...new Set(cyc.days.filter(d => d.weekday != null).map(d => d.weekday))];
