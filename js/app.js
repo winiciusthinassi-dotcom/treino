@@ -183,7 +183,7 @@ function cardioSuggest(minutes, label) {
   return { min: Math.min(30, Math.max(10, Math.floor(spare / 5) * 5)), type: c.type, why: `treino ~${Math.round(spare)} min mais curto que a sua média (${avg} min)` };
 }
 
-const APP_VERSION = 'v11';
+const APP_VERSION = 'v12';
 
 // ---------------------------------------------------------------- RENDER
 function render() {

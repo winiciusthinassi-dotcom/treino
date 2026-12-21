@@ -119,15 +119,15 @@ export const CATALOG = {
     subs: ['gluteo_cabo'] },
 
   // novos (sem foto de execução ainda: o app mostra o ícone)
-  adutora: { name: 'Cadeira Adutora', group: 'Adutores', img: null, inc: 2.5,
+  adutora: { name: 'Cadeira Adutora', group: 'Adutores', img: 'Thigh_Adductor', inc: 2.5,
     subs: ['abdutora', 'agach_sumo'] },
-  agach_sumo: { name: 'Agachamento Sumô (Halter)', group: 'Glúteo e adutores', img: null, inc: 2, knee: true,
+  agach_sumo: { name: 'Agachamento Sumô (Halter)', group: 'Glúteo e adutores', img: 'Plie_Dumbbell_Squat', inc: 2, knee: true,
     subs: ['leg_press', 'agach_goblet', 'hip_thrust'] },
-  agach_goblet: { name: 'Agachamento Goblet (até o banco)', group: 'Quadríceps e glúteo', img: null, inc: 2, knee: true,
+  agach_goblet: { name: 'Agachamento Goblet (até o banco)', group: 'Quadríceps e glúteo', img: 'Goblet_Squat', inc: 2, knee: true,
     subs: ['leg_press', 'leg_press_smith', 'agach_sumo'] },
-  puxada_supinada: { name: 'Puxada Supinada (Pegada Fechada)', group: 'Costas', img: null, inc: 2.5,
+  puxada_supinada: { name: 'Puxada Supinada (Pegada Fechada)', group: 'Costas', img: 'Underhand_Cable_Pulldowns', inc: 2.5,
     subs: ['puxada_neutra', 'puxada_aberta', 'puxada_unilateral'] },
-  pullover_cabo: { name: 'Pulldown Braço Estendido (Corda)', group: 'Costas', img: null, inc: 1.25,
+  pullover_cabo: { name: 'Pulldown Braço Estendido (Corda)', group: 'Costas', img: 'Rope_Straight-Arm_Pulldown', inc: 1.25,
     subs: ['puxada_unilateral', 'puxada_neutra'] },
 
   // ---------- Panturrilha ----------
@@ -147,9 +147,9 @@ export const CATALOG = {
     subs: ['abd_infra', 'elev_pernas'] },
   elev_pernas: { name: 'Elevação de Pernas Suspenso', group: 'Core', img: 'Hanging_Leg_Raise', inc: 1, kind: 'bw',
     subs: ['abd_infra', 'abd_reverso'] },
-  prancha_lateral: { name: 'Prancha Lateral', group: 'Core', img: null, inc: 5, kind: 'time',
+  prancha_lateral: { name: 'Prancha Lateral', group: 'Core', img: 'Side_Bridge', inc: 5, kind: 'time',
     subs: ['prancha', 'dead_bug'] },
-  dead_bug: { name: 'Dead Bug', group: 'Core (coluna)', img: null, inc: 1, kind: 'bw',
+  dead_bug: { name: 'Dead Bug', group: 'Core (coluna)', img: 'Dead_Bug', inc: 1, kind: 'bw',
     subs: ['bird_dog', 'prancha'] },
   bird_dog: { name: 'Bird Dog (Perdigueiro)', group: 'Core (coluna)', img: null, inc: 1, kind: 'bw',
     subs: ['dead_bug', 'prancha'] },
