@@ -119,6 +119,18 @@ function parseRules(textRows) {
     const type = rest.match(/tipo:\s*([^.;\n]+)/i);
     rules.cardio = { mode: { fixo: 'fixed', 'quando sobrar tempo': 'spare', desligado: 'off' }[norm(cm[1])],
       fixedMin: mins ? +mins[1] : 15, days: days.length ? days : null, type: type ? type[1].trim() : 'Esteira inclinada' };
+    // Por dia: "Cardio: fixo, seg 20 min HIIT; qua 25 min bicicleta"
+    if (rest.includes(';')) {
+      const perDay = {};
+      for (const seg of rest.split(';')) {
+        const wd = seg.match(/\b(seg|ter|qua|qui|sex|s[aá]b|dom)\b/i), m = seg.match(/(\d+)\s*min/);
+        if (!wd || !m) continue;
+        const t = seg.replace(wd[0], '').replace(m[0], '').replace(/tipo:/i, '').split(/\.\s/)[0].replace(/^[\s,.:-]+|[\s,.:-]+$/g, '');
+        perDay[WEEKDAYS[norm(wd[1]).slice(0, 3)]] = { min: +m[1], type: t || rules.cardio.type };
+      }
+      const ks = Object.keys(perDay).map(Number);
+      if (ks.length) Object.assign(rules.cardio, { perDay, days: ks, fixedMin: perDay[ks[0]].min, type: perDay[ks[0]].type });
+    }
   }
   return rules;
 }
